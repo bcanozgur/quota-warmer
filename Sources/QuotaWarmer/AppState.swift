@@ -45,6 +45,21 @@ final class AppState: ObservableObject, CoordinatorHost {
         }
     }
 
+    /// "Keep Awake" toggle on the home tab. Session-only on purpose: a
+    /// forgotten keep-awake shouldn't silently survive a relaunch and drain
+    /// the battery.
+    @Published private(set) var keepAwakeEnabled = false
+    private let keepAwake = KeepAwake()
+
+    func setKeepAwake(_ enabled: Bool) {
+        if enabled {
+            keepAwakeEnabled = keepAwake.enable()
+        } else {
+            keepAwake.disable()
+            keepAwakeEnabled = false
+        }
+    }
+
     let settings = AppSettings.shared
     private let runner = WarmupRunner()
     private let scheduler = Scheduler()

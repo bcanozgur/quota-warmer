@@ -3489,6 +3489,22 @@
         }
       }
     },
+    "Keep Awake": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Awake"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uyanık Tut"
+          }
+        }
+      }
+    },
     "Keep the Mac awake or enable the wake schedule in Settings.": {
       "localizations": {
         "en": {
@@ -3517,6 +3533,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yeniden başlatmadan sonra kota takibini sürdürür."
+          }
+        }
+      }
+    },
+    "Keeps the Mac awake and unlocked while on. A closed lid on battery can still put it to sleep.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps the Mac awake and unlocked while on. A closed lid on battery can still put it to sleep."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açıkken Mac uyanık ve kilitsiz kalır. Pildeyken kapak kapatılırsa yine de uyuyabilir."
           }
         }
       }
@@ -4625,6 +4657,22 @@
         }
       }
     },
+    "Off — the Mac sleeps and locks as usual.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off — the Mac sleeps and locks as usual."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapalı — Mac her zamanki gibi uyur ve kilitlenir."
+          }
+        }
+      }
+    },
     "On average, how full each window%@ got before it reset. Low means quota was left unused; high means you used most of it.": {
       "localizations": {
         "en": {
@@ -4637,6 +4685,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Her pencerenin%@ sıfırlanmadan önce ortalama ne kadar dolduğu. Düşük, kotanın kullanılmadan kaldığı; yüksek, çoğunu kullandığınız anlamına gelir."
+          }
+        }
+      }
+    },
+    "On — this Mac won't sleep or lock.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On — this Mac won't sleep or lock."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açık — bu Mac uyumaz ve kilitlenmez."
           }
         }
       }

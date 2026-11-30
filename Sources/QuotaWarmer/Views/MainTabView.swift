@@ -11,6 +11,7 @@ struct MainTabView: View {
         // Fixed, non-scrolling overview — only Settings scrolls.
         VStack(alignment: .leading, spacing: DS.Page.spacing) {
             PanelHeader(title: "QuotaWarmer") { automationControl }
+            keepAwakeRow
             if let warning = appState.watcherStatusText { watcherWarning(warning) }
             if !outcomeTools.isEmpty { statusCard }
             providerList
@@ -34,6 +35,37 @@ struct MainTabView: View {
         }
         .foregroundStyle(DS.C.yellow)
         .help("QuotaWarmer hasn't completed a quota check recently — it may be offline or blocked.")
+    }
+
+    /// Labeled "Keep Awake" switch under the header. The subtitle spells the
+    /// state out so it never relies on the switch's color alone.
+    private var keepAwakeRow: some View {
+        let on = appState.keepAwakeEnabled
+        return HStack(spacing: 9) {
+            Image(systemName: on ? "cup.and.saucer.fill" : "cup.and.saucer")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(on ? DS.C.green : DS.C.textSub)
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Keep Awake")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(DS.C.text)
+                Text(on ? "On — this Mac won't sleep or lock." : "Off — the Mac sleeps and locks as usual.")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(on ? DS.C.green : DS.C.textMuted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            Spacer(minLength: 6)
+            Toggle(isOn: Binding(get: { on }, set: { appState.setKeepAwake($0) })) { Text("Keep Awake") }
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .tint(DS.C.green)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .dsCard()
+        .help("Keeps the Mac awake and unlocked while on. A closed lid on battery can still put it to sleep.")
     }
 
     private var automationControl: some View {
