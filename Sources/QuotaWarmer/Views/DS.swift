@@ -100,7 +100,11 @@ enum DS {
         static func accent(_ tool: ProviderID) -> Color { accent(tool.kind) }
 
         static func accent(_ tool: ToolID) -> Color {
-            tool == .claude ? claudeAccent : codexAccent
+            switch tool {
+            case .claude: return claudeAccent
+            case .codex: return codexAccent
+            case .antigravity: return antigravityAccent
+            }
         }
         /// Busy hours used by both Claude and Codex: between the two accents.
         static let bothAccent = Color(light: 0xC2408A, dark: 0xC583AB)
@@ -109,13 +113,20 @@ enum DS {
         /// orange, Codex blue — so a series is recognisable at a glance and
         /// never reads as a usage level.
         static func history(_ tool: ToolID) -> Color {
-            tool == .claude ? claudeAccent : historyCodex
+            switch tool {
+            case .claude: return claudeAccent
+            case .codex: return historyCodex
+            case .antigravity: return antigravityAccent
+            }
         }
         /// History busy hours shared by both tools: between orange and blue.
         static let historyBoth = Color(light: 0x8B5CC7, dark: 0x8E72C4)
         private static let historyCodex = Color(light: 0x2C84DB, dark: 0x4A86CC)
         private static let claudeAccent = Color(light: 0xBA4F0B, dark: 0xD48554)   // Anthropic orange
         private static let codexAccent  = Color(light: 0x613DE6, dark: 0x9C8EDB)   // OpenAI indigo
+        /// Teal: distinct from Claude orange, Codex indigo and the history blue.
+        /// 5.3:1 on white (light), 7.5:1 on graphite (dark).
+        private static let antigravityAccent = Color(light: 0x0F7A62, dark: 0x5BBFA3)
     }
 
     // MARK: - Spacing
@@ -146,6 +157,15 @@ enum DS {
     // Fallback height for tabs that scroll (Settings). The overview and tool tabs measure
     // their own content and the panel follows it (see `PanelHeightKey`).
     static let totalHeight: CGFloat = 462
+
+    /// Shortest panel whose sidebar still shows every icon at its normal
+    /// spacing: `slots` 36-pt slots with 6-pt gaps, 14-pt top/bottom padding
+    /// and a 40-pt gap between the tab icons and History/theme/settings. A short
+    /// tab (e.g. an unused tool) used to shrink the panel below this and
+    /// squeeze the icons together.
+    static func sidebarMinHeight(slots: Int) -> CGFloat {
+        28 + CGFloat(slots) * 36 + CGFloat(slots) * 6 + 40
+    }
 
     // MARK: - Page layout
     // Shared by every tab so the title, cards and edges line up when switching.

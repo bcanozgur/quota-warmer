@@ -164,6 +164,10 @@ final class LocalUsageProvider: @unchecked Sendable {
                 records = codexRecords(in: root, since: since)
                 buckets = self.buckets(from: records, pricing: codexCost)
                 if !unpricedModels.isEmpty { codexCatalog.reportUnpricedModels(unpricedModels) }
+            case .antigravity:
+                // No local token log to read (and no per-token prices).
+                records = []
+                buckets = [:]
             }
         } else {
             buckets = [:]
@@ -178,7 +182,7 @@ final class LocalUsageProvider: @unchecked Sendable {
 
         return TokenUsageSummary(
             fetchedAt: now,
-            source: tool == .claude ? "Claude local usage" : "Codex local usage",
+            source: "\(tool.shortName) local usage",
             today: TokenUsageDay(date: today, totalTokens: todayBucket.tokens, costUSD: todayBucket.estimatedCostUSD, partialCostUSD: todayBucket.partialCostUSD),
             yesterday: TokenUsageDay(date: yesterday, totalTokens: yesterdayBucket.tokens, costUSD: yesterdayBucket.estimatedCostUSD, partialCostUSD: yesterdayBucket.partialCostUSD),
             last30Days: TokenUsageDay(date: since, totalTokens: last30Bucket.tokens, costUSD: last30Bucket.estimatedCostUSD, partialCostUSD: last30Bucket.partialCostUSD),
@@ -281,6 +285,8 @@ final class LocalUsageProvider: @unchecked Sendable {
                 parsed = date(from: object)
                     .flatMap { codexRecord(from: object, date: $0, model: model) }
                     .map { CachedRecord(id: nil, record: $0, day: calendar.startOfDay(for: $0.date)) }
+            case .antigravity:
+                parsed = nil
             }
             guard let parsed else { return }
             if terminated { scan.records.append(parsed) } else { scan.tailRecords.append(parsed) }

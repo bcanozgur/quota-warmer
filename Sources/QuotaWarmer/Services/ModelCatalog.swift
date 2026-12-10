@@ -220,10 +220,16 @@ final class ModelCatalogStore: @unchecked Sendable {
     static let claude = ModelCatalogStore(tool: .claude)
     static let codex = ModelCatalogStore(tool: .codex)
 
-    static func shared(for tool: ToolID) -> ModelCatalogStore {
+    /// Tools with a model catalog (prices + warm-up models). Antigravity has
+    /// neither per-token prices nor a CLI log to price, so it has none.
+    static let catalogTools: [ToolID] = [.claude, .codex]
+    static var all: [ModelCatalogStore] { [claude, codex] }
+
+    static func shared(for tool: ToolID) -> ModelCatalogStore? {
         switch tool {
         case .claude: return claude
         case .codex:  return codex
+        case .antigravity: return nil
         }
     }
 

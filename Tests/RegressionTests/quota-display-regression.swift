@@ -27,6 +27,7 @@ struct QuotaDisplayRegression {
         testAutoWarmExplanation()
         testOnboardingFlow()
         testIntegrationURLs()
+        testGroupSummary()
 
         if failures.isEmpty {
             print("Quota display regressions passed (\(checks) checks)")
@@ -35,6 +36,14 @@ struct QuotaDisplayRegression {
             print("\(failures.count) of \(checks) quota display checks failed")
             exit(1)
         }
+    }
+
+    // MARK: - Model groups (Antigravity)
+
+    static func testGroupSummary() {
+        expect(QuotaDisplay.groupSummary(fiveHour: 0.64385, weekly: 0.9, mode: .remaining), "5h 64% · 7d 90%", "collapsed group shows truncated remaining percents")
+        expect(QuotaDisplay.groupSummary(fiveHour: 0.64385, weekly: 0.9, mode: .used), "5h 36% · 7d 10%", "collapsed group follows used mode")
+        expect(QuotaDisplay.groupSummary(fiveHour: nil, weekly: 1, mode: .remaining), "5h -- · 7d 100%", "a missing window reads --")
     }
 
     // MARK: - Percent math
@@ -337,9 +346,10 @@ struct QuotaDisplayRegression {
         expect(OnboardingStep.welcome.next, .cliCheck, "welcome → CLI check")
         expect(OnboardingStep.optional.next, nil, "last step has no next")
         check(OnboardingStep.optional.isLast && OnboardingStep.welcome.isFirst, "first/last flags")
-        for tool in ToolID.allCases {
+        for tool in ToolID.allCases where tool.isCLI {
             check(OnboardingFlow.installCommand(for: tool).hasPrefix("npm install -g "), "install command for \(tool.rawValue)")
         }
+        expect(OnboardingFlow.installCommand(for: .antigravity), "brew install --cask antigravity", "Antigravity installs as a Homebrew cask")
     }
 
     // MARK: - Wake-time field

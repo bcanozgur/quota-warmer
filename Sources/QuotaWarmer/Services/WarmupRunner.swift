@@ -2,6 +2,8 @@ import Foundation
 
 enum WarmupError: LocalizedError {
     case cliNotFound(String)
+    /// An app-based tool (Antigravity) whose local server isn't running.
+    case appNotRunning(String)
     case authenticationRequired(String)
     case exitCode(Int32, String)
     /// The CLI rejected the `--model` value (retired, unknown, or no access).
@@ -14,6 +16,7 @@ enum WarmupError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .cliNotFound(let cmd): return "CLI not found: \(cmd)"
+        case .appNotRunning(let app): return "\(app) is not running. Open \(app), then retry the warm-up."
         case .authenticationRequired(let message): return message
         case .invalidModel(let model, let detail):
             return "Warm-up model \(model) was rejected: \(detail)"
@@ -70,7 +73,11 @@ class WarmupRunner {
 
     func warmup(_ provider: ProviderID) async throws -> WarmupResult {
         let tool = provider.kind
-        let cliName = tool == .claude ? "claude" : "codex"
+        guard let cliName = tool.cliName else {
+            return try await Self.runAntigravityWarmup(models: ToolID.antigravityWarmupModels) { model in
+                try await AntigravityLocalServer.warmUp(model: model)
+            }
+        }
         let envPrefix = Self.environmentPrefix(for: provider)
         guard let cliURL = await resolveCLI(named: cliName) else {
             throw WarmupError.cliNotFound(cliName)
@@ -78,7 +85,8 @@ class WarmupRunner {
         let pathPrefix = cliURL.deletingLastPathComponent().path
 
         let workspaceURL = try warmupWorkspaceURL()
-        return try await Self.runCatalogWarmup(store: .shared(for: tool)) { model in
+        guard let store = ModelCatalogStore.shared(for: tool) else { throw WarmupError.cliNotFound(cliName) }
+        return try await Self.runCatalogWarmup(store: store) { model in
             try await self.runWithOptionFallback(
                 primary: envPrefix + tool.warmupCommand(model: model),
                 fallback: tool.legacyWarmupCommand(model: model).map { envPrefix + $0 },
@@ -113,6 +121,24 @@ class WarmupRunner {
                     refreshedCatalog = true
                     await store.refreshIfNeeded(early: true)
                 }
+            }
+        }
+        throw WarmupError.noValidModel(tried)
+    }
+
+    /// Antigravity's warm-up models in order; only an unknown-model rejection
+    /// moves on to the next one (no model catalog: Antigravity has no prices).
+    static func runAntigravityWarmup(
+        models: [String],
+        run: (String) async throws -> WarmupResult
+    ) async throws -> WarmupResult {
+        var tried: [String] = []
+        for model in models where ModelCatalog.isSafeWarmupModel(model) {
+            tried.append(model)
+            do {
+                return try await run(model)
+            } catch WarmupError.invalidModel(let rejected, _) {
+                DiagnosticLogger.append("warmup_model_invalid tool=antigravity model=\(rejected)")
             }
         }
         throw WarmupError.noValidModel(tried)
@@ -292,14 +318,17 @@ class WarmupRunner {
     }
 
     func cliMissing(_ tool: ToolID) async -> Bool {
-        let name = tool == .claude ? "claude" : "codex"
+        guard let name = tool.cliName else { return !AntigravityLocalServer.isInstalled }
         return await resolveCLI(named: name) == nil
     }
 
     /// Resolved CLI path plus `--version` output (nil when the CLI is missing).
     /// Used by the welcome guide; shares `resolveCLI` with warm-ups.
     func cliInfo(_ tool: ToolID) async -> (path: String, version: String?)? {
-        let name = tool == .claude ? "claude" : "codex"
+        guard let name = tool.cliName else {
+            guard let app = AntigravityLocalServer.installedAppURL else { return nil }
+            return (app.path, AntigravityLocalServer.appVersion)
+        }
         guard let url = await resolveCLI(named: name) else { return nil }
         let result = await runShellCommand(
             "\(name) --version",

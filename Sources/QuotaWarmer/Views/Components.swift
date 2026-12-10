@@ -57,6 +57,10 @@ struct UsageBar: View {
                         .frame(width: thumbW, height: height + 5)
                         .shadow(color: .black.opacity(0.18), radius: 1.5, y: 0.5)
                         .offset(x: min(max(w * clamp(thumbFraction) - thumbW / 2, 0), w - thumbW))
+                } else {
+                    // Same layout as with a knob, so a bar without one (unknown
+                    // reset) isn't drawn thinner than its neighbours.
+                    Color.clear.frame(width: 0, height: height + 5)
                 }
             }
         }
@@ -236,6 +240,8 @@ enum ToolStatusCopy {
             return String(localized: "Claude needs reconnecting. Run claude auth login in Terminal, then Refresh.")
         case .codex:
             return String(localized: "Codex needs reconnecting. Sign in again, then Refresh.")
+        case .antigravity:
+            return String(localized: "Antigravity needs signing in. Sign in inside Antigravity, then Refresh.")
         }
     }
 

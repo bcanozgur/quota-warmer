@@ -85,7 +85,10 @@ final class QuotaPollingCoordinator {
         let since = Date().addingTimeInterval(-8 * 24 * 3600)
         for tool in host.providers where host.state(for: tool).isMonitored {
             guard let sample = await UsageHistoryStore.shared.samples(for: tool, since: since).last,
-                  let snapshot = sample.lastKnownSnapshot(tool: tool.kind) else { continue }
+                  let snapshot = sample.lastKnownSnapshot(
+                    tool: tool.kind,
+                    groups: await UsageHistoryStore.shared.lastGroups(for: tool)
+                  ) else { continue }
             let state = host.state(for: tool)
             // A fetch that landed first is newer; keep it.
             if state.quotaSnapshot == nil { state.quotaSnapshot = snapshot }
@@ -392,6 +395,7 @@ final class QuotaPollingCoordinator {
 
     private func applyQuotaError(_ error: Error, to state: ToolState) {
         let message = error.localizedDescription
+        let previousHealthMessage = state.healthMessage
         state.errorMessage = message
         state.healthMessage = message
         if case QuotaProviderError.cliRefreshRequired = error {
@@ -437,6 +441,15 @@ final class QuotaPollingCoordinator {
                 state.errorMessage = retryMessage
                 state.healthMessage = retryMessage
                 host.events.addHistory(tool: state.tool, kind: .rateLimit, title: "Rate limited", detail: "\(message). Retrying at \(shortTime(retryAt)).")
+            case .appNotRunning:
+                clearQuotaBackoff(for: state)
+                clearAuthRetry(for: state)
+                state.sourceHealth = state.quotaSnapshot == nil ? .unavailable : .stale
+                state.authStatus = .unknown
+                // Polled every few minutes while the app is closed: one event per closure.
+                if previousHealthMessage != message {
+                    host.events.addHistory(tool: state.tool, kind: .pollingError, title: "App not running", detail: message)
+                }
             case .unavailable, .malformed:
                 clearQuotaBackoff(for: state)
                 clearAuthRetry(for: state)

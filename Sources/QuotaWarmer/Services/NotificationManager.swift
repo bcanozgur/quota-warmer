@@ -161,6 +161,7 @@ private extension ToolID {
         switch self {
         case .claude: return "ClaudeCode"
         case .codex: return "Codex"
+        case .antigravity: return "Antigravity"
         }
     }
 
@@ -168,6 +169,7 @@ private extension ToolID {
         switch self {
         case .claude: return .systemOrange
         case .codex: return .systemPurple
+        case .antigravity: return .systemBlue
         }
     }
 }

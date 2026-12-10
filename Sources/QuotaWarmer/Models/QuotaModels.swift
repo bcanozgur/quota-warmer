@@ -332,6 +332,29 @@ struct ResetCredit: Equatable {
     let expiresAt: Date
 }
 
+/// One independently limited model group (Antigravity: "Gemini Models",
+/// "Claude and GPT models"), each with its own 5h and weekly window. The
+/// snapshot's `fiveHour`/`weekly` are the primary group's; the rest are
+/// display-only and never feed warm-up decisions or the window key.
+struct QuotaGroup: Identifiable, Equatable {
+    /// Stable id from the bucket ids (`gemini`, `3p`), else the name.
+    let id: String
+    let name: String
+    /// Model names the provider lists for the group (display only).
+    let models: [String]
+    let fiveHour: QuotaMetric?
+    let weekly: QuotaMetric?
+    let isPrimary: Bool
+
+    static func == (lhs: QuotaGroup, rhs: QuotaGroup) -> Bool {
+        lhs.id == rhs.id && lhs.name == rhs.name && lhs.models == rhs.models && lhs.isPrimary == rhs.isPrimary
+            && lhs.fiveHour?.remainingFraction == rhs.fiveHour?.remainingFraction
+            && lhs.fiveHour?.resetAt == rhs.fiveHour?.resetAt
+            && lhs.weekly?.remainingFraction == rhs.weekly?.remainingFraction
+            && lhs.weekly?.resetAt == rhs.weekly?.resetAt
+    }
+}
+
 struct QuotaSnapshot {
     let tool: ToolID
     let fetchedAt: Date
@@ -345,6 +368,9 @@ struct QuotaSnapshot {
     /// Unredeemed banked resets, soonest-expiring first. Display-only: never part of
     /// `rawWindowKey` or any warm-up decision.
     var resetCredits: [ResetCredit] = []
+    /// Every model group when the provider limits groups separately
+    /// (Antigravity). Empty for single-limit providers.
+    var groups: [QuotaGroup] = []
 
     func withResetCredits(_ credits: [ResetCredit]) -> QuotaSnapshot {
         var copy = self
@@ -486,9 +512,13 @@ enum QuotaProviderError: LocalizedError {
     case rateLimited(String, retryAfter: TimeInterval?)
     case unavailable(String)
     case malformed(String)
+    /// An app-based source (Antigravity) isn't running, so there is nothing to
+    /// read. Expected while the app is closed: recorded once, not every poll.
+    case appNotRunning(String)
 
     var errorDescription: String? {
         switch self {
+        case .appNotRunning(let msg): return msg
         case .missingCredentials(let msg): return msg
         case .credentialInteractionRequired(let msg): return msg
         case .cliRefreshRequired(let msg): return msg

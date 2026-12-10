@@ -74,7 +74,7 @@ struct OnboardingView: View {
     private func cliRow(_ tool: ToolID) -> some View {
         let found = cliStatus[tool] ?? false
         return HStack(spacing: DS.Space.sm) {
-            Image(tool == .claude ? "ClaudeCode" : "Codex")
+            Image(tool.glyphAssetName)
                 .resizable().scaledToFit().frame(width: 16, height: 16)
                 .accessibilityHidden(true)
             Text(tool.shortName)

@@ -9,11 +9,13 @@ import IOKit.pwr_mgt
 /// Unlike `SleepGuard` these assertions have no timeout: they last until the
 /// user turns the toggle off or the app quits (the kernel drops a process's
 /// assertions when it exits, so a crash can never leave the Mac stuck awake).
-/// A closed lid on battery still sleeps — macOS doesn't let an app override that.
+/// `PreventSystemSleep` also keeps a closed lid awake, but only on AC power; on
+/// battery that needs the opt-in lid-closed mode (`LidSleep`, `pmset disablesleep`).
 final class KeepAwake {
     private static let assertionTypes = [
         kIOPMAssertionTypePreventUserIdleDisplaySleep as String,
         kIOPMAssertionTypePreventUserIdleSystemSleep as String,
+        kIOPMAssertionTypePreventSystemSleep as String,
     ]
 
     private var ids: [IOPMAssertionID] = []

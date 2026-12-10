@@ -70,6 +70,7 @@ enum OnboardingFlow {
         switch tool {
         case .claude: return "npm install -g @anthropic-ai/claude-code"
         case .codex:  return "npm install -g @openai/codex"
+        case .antigravity: return "brew install --cask antigravity"
         }
     }
 }

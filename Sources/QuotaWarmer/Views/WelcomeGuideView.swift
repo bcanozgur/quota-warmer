@@ -135,7 +135,7 @@ struct WelcomeGuideView: View {
         let info = cliInfo[tool] ?? nil
         return card {
             HStack(spacing: DS.Space.sm) {
-                Image(tool == .claude ? "ClaudeCode" : "Codex")
+                Image(tool.glyphAssetName)
                     .resizable().scaledToFit().frame(width: 16, height: 16)
                     .accessibilityHidden(true)
                 Text(tool.shortName).font(.system(size: 11, weight: .medium)).foregroundStyle(DS.C.text)

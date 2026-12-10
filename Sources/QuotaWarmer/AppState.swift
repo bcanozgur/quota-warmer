@@ -49,15 +49,70 @@ final class AppState: ObservableObject, CoordinatorHost {
     /// forgotten keep-awake shouldn't silently survive a relaunch and drain
     /// the battery.
     @Published private(set) var keepAwakeEnabled = false
+    /// True while QuotaWarmer's `pmset disablesleep 1` is in effect (lid-closed
+    /// mode). Mirrors `AppSettings.lidSleepDisabledByApp`. It can outlive
+    /// `keepAwakeEnabled` when the user cancels the restore prompt, so the
+    /// button keeps showing "on" until sleep is really allowed again.
+    @Published private(set) var lidSleepDisabled = false
+    @Published private(set) var lidSleepBusy = false
     private let keepAwake = KeepAwake()
+    private let lidSleep = LidSleepControl()
+
+    var keepAwakeLidClosed: Bool { settings.keepAwakeLidClosed }
 
     func setKeepAwake(_ enabled: Bool) {
         if enabled {
             keepAwakeEnabled = keepAwake.enable()
+            if keepAwakeEnabled && settings.keepAwakeLidClosed { applyLidSleep(disabled: true) }
         } else {
             keepAwake.disable()
             keepAwakeEnabled = false
+            if lidSleepDisabled { applyLidSleep(disabled: false) }
         }
+    }
+
+    /// Settings toggle. Takes effect at once while Keep Awake is on.
+    func setKeepAwakeLidClosed(_ on: Bool) {
+        settings.keepAwakeLidClosed = on
+        objectWillChange.send()
+        if on, keepAwakeEnabled, !lidSleepDisabled {
+            applyLidSleep(disabled: true)
+        } else if !on, lidSleepDisabled {
+            applyLidSleep(disabled: false)
+        }
+    }
+
+    private func applyLidSleep(disabled: Bool) {
+        guard !lidSleepBusy else { return }
+        lidSleepBusy = true
+        Task {
+            let outcome = disabled ? await lidSleep.disableSleep() : await lidSleep.restoreSleep()
+            lidSleepBusy = false
+            DiagnosticLogger.append("lid_sleep \(disabled ? "disable" : "restore") outcome=\(outcome)")
+            guard outcome == .success else { return }
+            settings.lidSleepDisabledByApp = disabled
+            lidSleepDisabled = disabled
+        }
+    }
+
+    /// Launch: undo a `disablesleep` a crashed/killed session left behind.
+    func restoreLidSleepIfLeftOver() {
+        let marker = settings.lidSleepDisabledByApp
+        guard marker else { return }
+        switch LidSleep.launchAction(markerSet: marker, sleepDisabled: LidSleepControl.currentlyDisabled()) {
+        case .none: break
+        case .forgetMarker: settings.lidSleepDisabledByApp = false
+        case .restore:
+            lidSleepDisabled = true
+            applyLidSleep(disabled: false)
+        }
+    }
+
+    /// Quit: give sleep back before the process goes (blocking admin prompt).
+    func restoreLidSleepOnQuit() {
+        keepAwake.disable()
+        guard settings.lidSleepDisabledByApp else { return }
+        if lidSleep.restoreSleepBlocking() == .success { settings.lidSleepDisabledByApp = false }
     }
 
     let settings = AppSettings.shared
@@ -118,9 +173,8 @@ final class AppState: ObservableObject, CoordinatorHost {
         Task { await checkOnboarding() }
         Task { await checkForAppUpdate() }
         Task.detached(priority: .utility) {
-            for tool in ToolID.allCases {
-                let store = ModelCatalogStore.shared(for: tool)
-                DiagnosticLogger.append("model_catalog_loaded tool=\(tool.rawValue) catalog=\(store.summary)")
+            for store in ModelCatalogStore.all {
+                DiagnosticLogger.append("model_catalog_loaded tool=\(store.tool.rawValue) catalog=\(store.summary)")
                 await store.refreshIfNeeded()
             }
         }
@@ -134,12 +188,28 @@ final class AppState: ObservableObject, CoordinatorHost {
     /// was just removed gets an inert, unsaved stand-in (mode `.off`).
     func state(for tool: ProviderID) -> ToolState { accountsCoordinator.state(for: tool) }
 
-    /// Every watched account in display order: per CLI, the default account
-    /// first, then added accounts in the order they were added.
-    var providers: [ProviderID] { Self.orderedProviders(accounts: accounts) }
+    /// The user's dragged row order (`ProviderOrder`); published so the
+    /// overview, the sidebar and the menu bar follow a drag at once.
+    @Published private(set) var providerOrder: [String] = AppSettings.shared.providerOrder
+
+    /// Every watched account in display order: the user's dragged order, else
+    /// per CLI the default account first, then added accounts as added.
+    var providers: [ProviderID] {
+        ProviderOrder.apply(providerOrder, to: Self.orderedProviders(accounts: accounts))
+    }
+
+    /// Drops `dragged` onto `target`'s place and saves the full order.
+    func moveProvider(_ dragged: ProviderID, onto target: ProviderID) {
+        let current = providers
+        let moved = ProviderOrder.moving(dragged, onto: target, in: current)
+        guard moved != current else { return }
+        providerOrder = moved.map(\.storageKey)
+        settings.providerOrder = providerOrder
+    }
 
     static func orderedProviders(accounts: [ProviderAccount]) -> [ProviderID] {
-        ToolID.allCases.flatMap { kind in
+        // An optional app (Antigravity) that isn't installed gets no row at all.
+        ToolID.allCases.filter { !$0.isOptional || AntigravityLocalServer.wasInstalledAtLaunch }.flatMap { kind in
             [ProviderID.default(kind)] + accounts.filter { $0.kind == kind }.map(\.providerID)
         }
     }
@@ -265,7 +335,7 @@ final class AppState: ObservableObject, CoordinatorHost {
             }
             // Throttled to one GitHub fetch per day inside each store.
             Task.detached(priority: .utility) {
-                for tool in ToolID.allCases { await ModelCatalogStore.shared(for: tool).refreshIfNeeded() }
+                for store in ModelCatalogStore.all { await store.refreshIfNeeded() }
             }
         }
     }
@@ -294,9 +364,16 @@ final class AppState: ObservableObject, CoordinatorHost {
     /// Natural height of the visible tab's content (0 when the tab doesn't report one).
     @Published var panelContentHeight: CGFloat = 0
 
-    static func panelHeight(forMeasured measured: CGFloat) -> CGFloat {
-        measured > 0 ? min(max(measured, 300), maxPanelHeight) : DS.totalHeight
+    /// Follows the tab's content, but never below what the sidebar needs for
+    /// `sidebarSlots` icons (home, one per account, History, theme, Settings).
+    static func panelHeight(forMeasured measured: CGFloat, sidebarSlots: Int) -> CGFloat {
+        let floor = DS.sidebarMinHeight(slots: sidebarSlots)
+        let height = measured > 0 ? max(measured, floor) : max(DS.totalHeight, floor)
+        return min(height, maxPanelHeight)
     }
+
+    /// Icons in the panel sidebar: home, one per account, History, theme, Settings.
+    var sidebarSlotCount: Int { providers.count + 4 }
 
     /// Tallest unscaled panel that still fits under the menu bar on the
     /// current screen (with a small margin), so a long tab such as History is
@@ -312,7 +389,7 @@ final class AppState: ObservableObject, CoordinatorHost {
 
     private func checkOnboarding() async {
         var anyMissing = false
-        for tool in ToolID.allCases {
+        for tool in ToolID.allCases where !tool.isOptional {
             if await runner.cliMissing(tool) { anyMissing = true }
         }
         let decision = OnboardingFlow.launchDecision(

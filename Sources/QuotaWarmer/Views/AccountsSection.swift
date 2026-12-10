@@ -35,6 +35,15 @@ struct AccountsSection: View {
         Divider().background(DS.C.border).padding(.leading, 36)
     }
 
+    /// Not localized: paths and the app name are the same in every language.
+    private static func defaultLocation(_ kind: ToolID) -> String {
+        switch kind {
+        case .claude: return "~/.claude · default"
+        case .codex: return "~/.codex · default"
+        case .antigravity: return "Antigravity app · signed-in account"
+        }
+    }
+
     private func defaultRow(_ kind: ToolID) -> some View {
         HStack(spacing: DS.Space.sm) {
             AccountGlyph(tool: .default(kind))
@@ -42,7 +51,7 @@ struct AccountsSection: View {
                 Text(kind.shortName)
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(DS.C.text)
-                Text(kind == .claude ? "~/.claude · default" : "~/.codex · default")
+                Text(Self.defaultLocation(kind))
                     .font(.system(size: 9.5))
                     .foregroundStyle(DS.C.textMuted)
             }
@@ -62,7 +71,7 @@ struct AccountsSection: View {
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(DS.C.text)
             Spacer()
-            ForEach(ToolID.allCases) { kind in
+            ForEach(ToolID.allCases.filter(\.supportsMultipleAccounts)) { kind in
                 SmallButton(title: LocalizedStringKey(kind.shortName), systemImage: "plus") { startAdding(kind) }
             }
         }

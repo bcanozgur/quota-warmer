@@ -72,6 +72,12 @@ struct AppSettings: @unchecked Sendable {
         static let launchAtLogin = "launchAtLogin"
         static let debugLevel = "debugLevel"
         static let accounts = "accounts.v1"
+        /// `[storageKey]` in the user's dragged order (`ProviderOrder`).
+        static let providerOrder = "providerOrder"
+        /// Keep Awake also holds a closed lid awake (`pmset disablesleep`, admin prompt).
+        static let keepAwakeLidClosed = "keepAwakeLidClosed"
+        /// Set while QuotaWarmer's own `pmset disablesleep 1` is in effect (`LidSleep`).
+        static let lidSleepDisabledByApp = "lidSleepDisabledByApp"
 
         // Per provider (`suffix` is `ProviderID.rawValue` == `storageKey`)
         static func toolMode(_ suffix: String) -> String { "toolMode.\(suffix)" }
@@ -94,6 +100,7 @@ struct AppSettings: @unchecked Sendable {
     static let defaultMorningMinute = 0
     static let defaultMorningWeekdaysOnly = true
     static let defaultRateLimitGuard = true
+    static let defaultKeepAwakeLidClosed = true
 
     // MARK: Schema
 
@@ -152,7 +159,25 @@ struct AppSettings: @unchecked Sendable {
     }
     var lastMorningWarmDayLegacy: String? { defaults.string(forKey: Key.lastMorningWarmDayLegacy) }
 
+    // MARK: Keep Awake
+
+    var keepAwakeLidClosed: Bool {
+        get { defaults.object(forKey: Key.keepAwakeLidClosed) as? Bool ?? Self.defaultKeepAwakeLidClosed }
+        nonmutating set { defaults.set(newValue, forKey: Key.keepAwakeLidClosed) }
+    }
+
+    var lidSleepDisabledByApp: Bool {
+        get { defaults.bool(forKey: Key.lidSleepDisabledByApp) }
+        nonmutating set { defaults.set(newValue, forKey: Key.lidSleepDisabledByApp) }
+    }
+
     // MARK: Onboarding
+
+    /// Saved tool-row order; empty means the default (Claude, Codex, Antigravity).
+    var providerOrder: [String] {
+        get { defaults.stringArray(forKey: Key.providerOrder) ?? [] }
+        nonmutating set { defaults.set(newValue, forKey: Key.providerOrder) }
+    }
 
     var onboardingCompletedVersion: Int? {
         get { defaults.object(forKey: Key.onboardingCompletedVersion) as? Int }

@@ -40,7 +40,7 @@ struct QuotaSample: Codable, Equatable {
     /// token (no fresh reading until the CLI runs) still leaves a snapshot that
     /// says whether its window ended. Its `fetchedAt` is the sample's, so it is
     /// never fresh and never feeds the normal auto-warm path.
-    func lastKnownSnapshot(tool: ToolID) -> QuotaSnapshot? {
+    func lastKnownSnapshot(tool: ToolID, groups record: QuotaGroupsRecord? = nil, now: Date = Date()) -> QuotaSnapshot? {
         let fiveHour: QuotaMetric?
         if let s {
             // A sample drops the reset only for an idle window.
@@ -56,7 +56,7 @@ struct QuotaSample: Codable, Equatable {
         }
         guard fiveHour != nil || weekly != nil else { return nil }
         let source = "Last known reading"
-        return QuotaSnapshot(
+        var snapshot = QuotaSnapshot(
             tool: tool,
             fetchedAt: t,
             primarySource: source,
@@ -67,6 +67,78 @@ struct QuotaSample: Codable, Equatable {
             rawWindowKey: [source, r.map { ISO8601DateFormatter().string(from: $0) } ?? "idle"].joined(separator: "|"),
             message: nil
         )
+        // Display only: an older groups record could contradict this sample.
+        if let record, record.t >= t.addingTimeInterval(-1) {
+            snapshot.groups = record.quotaGroups(tool: tool, now: now)
+        }
+        return snapshot
+    }
+}
+
+/// Display-only copy of the last reading's model groups (Antigravity), so a
+/// relaunch while the provider's app is closed still shows every group with
+/// its reset times instead of only the primary group rebuilt from a sample.
+/// Never feeds warm-up decisions: the restored snapshot's own windows still
+/// come from the history sample.
+struct QuotaGroupsRecord: Codable, Equatable {
+    struct Window: Codable, Equatable {
+        let remaining: Double
+        let resetAt: Date?
+        let isIdle: Bool
+    }
+
+    struct Group: Codable, Equatable {
+        let id: String
+        let name: String
+        let models: [String]
+        let isPrimary: Bool
+        let fiveHour: Window?
+        let weekly: Window?
+    }
+
+    let t: Date
+    let groups: [Group]
+
+    init(t: Date, groups: [Group]) {
+        self.t = t
+        self.groups = groups
+    }
+
+    init?(snapshot: QuotaSnapshot) {
+        guard !snapshot.groups.isEmpty else { return nil }
+        func window(_ metric: QuotaMetric?) -> Window? {
+            metric.map {
+                // An idle window's reset is a projection from fetch time; rebuilt on restore.
+                Window(remaining: $0.remainingFraction, resetAt: $0.isIdle ? nil : $0.resetAt, isIdle: $0.isIdle)
+            }
+        }
+        self.init(t: snapshot.fetchedAt, groups: snapshot.groups.map {
+            Group(id: $0.id, name: $0.name, models: $0.models, isPrimary: $0.isPrimary,
+                  fiveHour: window($0.fiveHour), weekly: window($0.weekly))
+        })
+    }
+
+    func quotaGroups(tool: ToolID, now: Date = Date()) -> [QuotaGroup] {
+        func metric(_ window: Window?, fiveHour: Bool, group: String) -> QuotaMetric? {
+            window.map {
+                let resetAt = fiveHour && $0.isIdle ? now.addingTimeInterval(tool.windowDuration) : $0.resetAt
+                return QuotaMetric(
+                    name: fiveHour ? "5h" : "Weekly",
+                    usedPercent: 1 - $0.remaining,
+                    remainingPercent: $0.remaining,
+                    resetAt: resetAt,
+                    detail: nil,
+                    context: "\(group) \(fiveHour ? "5h" : "weekly")\($0.isIdle ? " idle" : "")",
+                    isIdle: $0.isIdle
+                )
+            }
+        }
+        return groups.map {
+            QuotaGroup(id: $0.id, name: $0.name, models: $0.models,
+                       fiveHour: metric($0.fiveHour, fiveHour: true, group: $0.name),
+                       weekly: metric($0.weekly, fiveHour: false, group: $0.name),
+                       isPrimary: $0.isPrimary)
+        }
     }
 }
 
@@ -345,8 +417,37 @@ final class UsageHistoryStore: @unchecked Sendable {
     }
 
     func record(_ snapshot: QuotaSnapshot, for provider: ProviderID) {
+        if let groups = QuotaGroupsRecord(snapshot: snapshot) {
+            recordGroups(groups, storageKey: provider.storageKey)
+        }
         guard let sample = QuotaSample(snapshot: snapshot) else { return }
         record(sample, storageKey: provider.storageKey)
+    }
+
+    /// Replaces the account's last model-groups record (display only).
+    func recordGroups(_ record: QuotaGroupsRecord, storageKey: String) {
+        queue.async {
+            guard let data = try? self.encoder.encode(record) else { return }
+            do {
+                try FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
+                try data.write(to: self.groupsURL(storageKey), options: .atomic)
+            } catch {
+                DiagnosticLogger.append("usage_groups_write_failed key=\(storageKey)")
+            }
+        }
+    }
+
+    func lastGroups(for provider: ProviderID) async -> QuotaGroupsRecord? {
+        await lastGroups(storageKey: provider.storageKey)
+    }
+
+    func lastGroups(storageKey: String) async -> QuotaGroupsRecord? {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                let data = try? Data(contentsOf: self.groupsURL(storageKey))
+                continuation.resume(returning: data.flatMap { try? self.decoder.decode(QuotaGroupsRecord.self, from: $0) })
+            }
+        }
     }
 
     func record(_ sample: QuotaSample, storageKey: String) {
@@ -377,6 +478,7 @@ final class UsageHistoryStore: @unchecked Sendable {
         queue.async {
             self.cache[key] = nil
             try? FileManager.default.removeItem(at: self.fileURL(key))
+            try? FileManager.default.removeItem(at: self.groupsURL(key))
         }
     }
 
@@ -384,6 +486,10 @@ final class UsageHistoryStore: @unchecked Sendable {
 
     private func fileURL(_ storageKey: String) -> URL {
         directory.appendingPathComponent("\(storageKey).jsonl")
+    }
+
+    private func groupsURL(_ storageKey: String) -> URL {
+        directory.appendingPathComponent("\(storageKey).groups.json")
     }
 
     private func loadLocked(_ storageKey: String) -> [QuotaSample] {

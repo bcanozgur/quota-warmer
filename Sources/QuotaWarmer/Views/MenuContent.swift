@@ -43,9 +43,11 @@ struct MenuContent: View {
 
     private var appearance: AppearanceMode { AppearanceMode(rawValue: appearanceRaw) ?? .system }
 
-    /// Content-driven height (clamped); Settings and the not-yet-measured first
-    /// frame fall back to the fixed height.
-    private var panelHeight: CGFloat { AppState.panelHeight(forMeasured: appState.panelContentHeight) }
+    /// Content-driven height, never shorter than the sidebar's icons need;
+    /// Settings and the not-yet-measured first frame fall back to the fixed height.
+    private var panelHeight: CGFloat {
+        AppState.panelHeight(forMeasured: appState.panelContentHeight, sidebarSlots: appState.sidebarSlotCount)
+    }
 
     var body: some View {
         panel

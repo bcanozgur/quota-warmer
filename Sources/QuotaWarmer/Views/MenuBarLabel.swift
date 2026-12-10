@@ -14,12 +14,20 @@ enum MenuBarStatus {
         return image
     }
 
+    /// Keep Awake (or a lid-closed `disablesleep` still in effect) is on. The
+    /// status item then gets an orange frame (`AppDelegate.applyKeepAwakeFrame`, which also
+    /// narrows the item to the frame).
+    static func keepAwakeOn(_ appState: AppState) -> Bool {
+        appState.keepAwakeEnabled || appState.lidSleepDisabled
+    }
+
     /// Everything the image depends on, as a string. Equal keys draw identical
     /// images, so the caller can skip rebuilding.
     static func contentKey(for appState: AppState) -> String {
         let items = composeItems(appState)
-        guard !items.isEmpty else { return "fallback|\(isHealthy(appState))" }
-        return items.map { item in
+        let awake = keepAwakeOn(appState) ? "awake|" : ""
+        guard !items.isEmpty else { return "\(awake)fallback|\(isHealthy(appState))" }
+        return awake + items.map { item in
             "\(item.assetName)|\(item.text)|\(item.dotColor)|\(item.dimmed)"
         }.joined(separator: "||")
     }
@@ -28,12 +36,13 @@ enum MenuBarStatus {
     /// of its own, and the status dots are color-only without these words.
     static func accessibilityLabel(for appState: AppState) -> String {
         let items = composeItems(appState)
+        let awake = keepAwakeOn(appState) ? ", " + String(localized: "Keep Awake on") : ""
         guard !items.isEmpty else {
             let summary = isHealthy(appState)
                 ? String(localized: "all healthy") : String(localized: "needs attention")
-            return "QuotaWarmer, \(summary)"
+            return "QuotaWarmer, \(summary)\(awake)"
         }
-        return "QuotaWarmer, " + items.map(\.spoken).joined(separator: "; ")
+        return "QuotaWarmer, " + items.map(\.spoken).joined(separator: "; ") + awake
     }
 
     private static func isHealthy(_ appState: AppState) -> Bool {

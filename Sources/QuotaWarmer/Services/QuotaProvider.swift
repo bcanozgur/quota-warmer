@@ -24,7 +24,120 @@ final class QuotaProvider: QuotaProviding {
         switch provider.kind {
         case .claude: return try await fetchClaudeQuota(provider, allowsCredentialInteraction: allowsCredentialInteraction)
         case .codex: return try await fetchCodexQuota(provider)
+        case .antigravity:
+            let payload = try await AntigravityLocalServer.fetchQuotaSummary()
+            return try requireRecognizedMetrics(
+                Self.antigravitySnapshot(payload: payload, source: "Antigravity quota")
+            )
         }
+    }
+
+    /// Parses Antigravity's `RetrieveUserQuotaSummary` (`response.groups[]` in
+    /// camelCase) and the Antigravity CLI's `usage --json` (`command.data.groups[]`
+    /// in snake_case): each group has `{displayName|name, description, buckets[]}`,
+    /// each bucket `{bucketId|id, window: "5h"|"weekly",
+    /// remainingFraction|remaining_fraction, resetTime|reset_time}`.
+    ///
+    /// - proto3 JSON omits zero values, so a bucket with no `remainingFraction`
+    ///   is fully used (0), not unknown.
+    /// - An untouched group's buckets have no `resetTime` (or epoch 0
+    ///   `1970-01-01T00:00:00Z` from the CLI) and 100% left: no window is
+    ///   running. The 5h one becomes an idle metric with a projected reset
+    ///   (same as Claude's null `five_hour`), keyed on a stable "idle".
+    /// - The primary group (the one warm-ups open: "Gemini Models", bucket ids
+    ///   `gemini-*`) supplies `fiveHour`/`weekly`; every group is in `groups`.
+    static func antigravitySnapshot(payload: Any, source: String, now: Date = Date()) -> QuotaSnapshot {
+        let root = payload as? [String: Any]
+        let commandData = (root?["command"] as? [String: Any])?["data"] as? [String: Any]
+        let response = (root?["response"] as? [String: Any]) ?? commandData ?? root
+        let rawGroups = response?["groups"] as? [[String: Any]] ?? []
+        let withFraction = ISO8601DateFormatter()
+        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let plain = ISO8601DateFormatter()
+        func date(_ value: Any?) -> Date? {
+            guard let raw = value as? String else { return nil }
+            guard let parsed = withFraction.date(from: raw) ?? plain.date(from: raw) else { return nil }
+            // CLI `usage --json` encodes an unset proto Timestamp as Unix epoch 0.
+            return parsed.timeIntervalSince1970 > 0 ? parsed : nil
+        }
+
+        var parsed: [(group: QuotaGroup, isGemini: Bool)] = []
+        for raw in rawGroups {
+            let name = (raw["displayName"] as? String) ?? (raw["name"] as? String) ?? "Models"
+            let buckets = raw["buckets"] as? [[String: Any]] ?? []
+            var fiveHour: QuotaMetric?
+            var weekly: QuotaMetric?
+            var idPrefix: String?
+            for bucket in buckets {
+                let bucketID = (bucket["bucketId"] as? String) ?? (bucket["id"] as? String) ?? ""
+                let window = ((bucket["window"] as? String) ?? "").lowercased()
+                let isFiveHour = window == "5h" || bucketID.hasSuffix("-5h")
+                let isWeekly = window == "weekly" || bucketID.hasSuffix("-weekly")
+                guard isFiveHour || isWeekly else { continue }
+                if idPrefix == nil, let dash = bucketID.lastIndex(of: "-") {
+                    idPrefix = String(bucketID[..<dash])
+                }
+                let remainingRaw = (bucket["remainingFraction"] as? NSNumber)?.doubleValue
+                    ?? (bucket["remaining_fraction"] as? NSNumber)?.doubleValue
+                    ?? 0
+                let remaining = min(max(remainingRaw, 0), 1)
+                let resetAt = date(bucket["resetTime"] ?? bucket["reset_time"])
+                let idle = resetAt == nil && remaining >= 0.999
+                let metric = QuotaMetric(
+                    name: isFiveHour ? "5h" : "Weekly",
+                    usedPercent: 1 - remaining,
+                    remainingPercent: remaining,
+                    resetAt: (isFiveHour && idle) ? now.addingTimeInterval(ToolID.antigravity.windowDuration) : resetAt,
+                    detail: nil,
+                    context: "\(name) \(isFiveHour ? "5h" : "weekly")\(idle ? " idle" : "")",
+                    isIdle: idle
+                )
+                if isFiveHour, fiveHour == nil { fiveHour = metric }
+                if isWeekly, weekly == nil { weekly = metric }
+            }
+            guard fiveHour != nil || weekly != nil else { continue }
+            let models = Self.antigravityGroupModels(raw["description"] as? String)
+            let id = idPrefix ?? name.lowercased()
+            let isGemini = id.lowercased().hasPrefix("gemini") || name.lowercased().contains("gemini")
+            parsed.append((QuotaGroup(id: id, name: name, models: models, fiveHour: fiveHour, weekly: weekly, isPrimary: false), isGemini))
+        }
+
+        let primaryIndex = parsed.firstIndex { $0.isGemini } ?? (parsed.isEmpty ? nil : 0)
+        let groups = parsed.enumerated().map { index, entry in
+            QuotaGroup(id: entry.group.id, name: entry.group.name, models: entry.group.models,
+                       fiveHour: entry.group.fiveHour, weekly: entry.group.weekly, isPrimary: index == primaryIndex)
+        }
+        // Primary first, then the provider's order.
+        let ordered = groups.filter(\.isPrimary) + groups.filter { !$0.isPrimary }
+        let primary = ordered.first { $0.isPrimary }
+        let fiveHourKey: String
+        if let metric = primary?.fiveHour {
+            fiveHourKey = metric.isIdle ? "idle" : (metric.resetAt.map { plain.string(from: $0) } ?? "no-reset")
+        } else {
+            fiveHourKey = "no-reset"
+        }
+        var snapshot = QuotaSnapshot(
+            tool: .antigravity,
+            fetchedAt: now,
+            primarySource: source,
+            corroboratingSource: nil,
+            fiveHour: primary?.fiveHour,
+            weekly: primary?.weekly,
+            extras: [],
+            rawWindowKey: [source, fiveHourKey].joined(separator: "|"),
+            message: primary.map { "Primary group: \($0.name)" }
+        )
+        snapshot.groups = ordered
+        return snapshot
+    }
+
+    /// "Models within this group: Gemini 4 Neon, Gemini 4 Carbon" → names.
+    static func antigravityGroupModels(_ description: String?) -> [String] {
+        guard var text = description, !text.isEmpty else { return [] }
+        if let colon = text.firstIndex(of: ":") { text = String(text[text.index(after: colon)...]) }
+        return text.split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "."))) }
+            .filter { !$0.isEmpty }
     }
 
     private func fetchClaudeQuota(_ provider: ProviderID, allowsCredentialInteraction: Bool) async throws -> QuotaSnapshot {

@@ -15,6 +15,7 @@
 		11B4D0237A2B537F437E5315 /* OnboardingFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7D2041414DD952EC90B55D4 /* OnboardingFlow.swift */; };
 		1C9C2D379D7822D424749A8B /* HotKeySettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3DA1F125BB5FC372931F4D9 /* HotKeySettingsSection.swift */; };
 		1D83B5DD2E67DCE8549663EF /* QuotaModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB074D737482A5E4EA69E4E1 /* QuotaModels.swift */; };
+		1F08B0AC8D6389FDA80238A2 /* AntigravityLocalServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 492919773B41E2176DABB931 /* AntigravityLocalServer.swift */; };
 		1FC7C3FE2813F16036592582 /* ToolState.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3C760ED38A7C8CCB4F384F9 /* ToolState.swift */; };
 		242099BB055E5B570D3E0ED3 /* ToolTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9538D4356A015407DACDA16 /* ToolTabView.swift */; };
 		252FDEFA11D9ECBE5ABAE3C1 /* NotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AA0B158FEC9459E92677A33 /* NotificationManager.swift */; };
@@ -26,6 +27,7 @@
 		3E253C1A1EE7E9A61FB598F7 /* ProviderAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49B746DCC20AD7D805F1500B /* ProviderAccount.swift */; };
 		427D862E21CC97DA0C04C3FE /* QuotaStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 636C2E45CA01AC9E534BAED8 /* QuotaStatus.swift */; };
 		47EA1E34F8A6A95E90A79721 /* TimeInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6605B93E21CDFAC205269177 /* TimeInput.swift */; };
+		4E81FFD97A490B4531D6455F /* LidSleepControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9650FAB7082883EA40864796 /* LidSleepControl.swift */; };
 		549ADA11825E1EE6EB66002C /* QuotaPollingCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CB721743C55816560709710 /* QuotaPollingCoordinator.swift */; };
 		5CC1CEE4CC39B4AE22FB3137 /* WarmupCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF998B6797B8FA0B1436DE2E /* WarmupCoordinator.swift */; };
 		5E1789AD3B2F0CAA3B34784F /* ToolID.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ECB196FCE1063660355BE22 /* ToolID.swift */; };
@@ -44,6 +46,7 @@
 		8FCB391B05386B0AB0BCB5DB /* UsageHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80E94299AA2ED85FD7D6B3B6 /* UsageHistory.swift */; };
 		94127F41326970A5066C004C /* EventLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DCBDB4DB1F1C51C1F117DCD /* EventLog.swift */; };
 		96139FB348BF9DD32C982148 /* DiagnosticLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3454470E2CC3AC8ACED995 /* DiagnosticLogger.swift */; };
+		99F413EB7792CDA24DB4EBFA /* ProviderOrder.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA10B1F61AEB06179EB6C301 /* ProviderOrder.swift */; };
 		A19CF6D29161B5058907B92A /* KeepAwake.swift in Sources */ = {isa = PBXBuildFile; fileRef = 753912DEFCB6218C021EB1E3 /* KeepAwake.swift */; };
 		AE93A125268295B8FEFE106B /* DS.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA95269FE22AE9471F2D23BA /* DS.swift */; };
 		AF4A75FD5837B3CE14D9654D /* SleepGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5671B1D539CA7F63B3146770 /* SleepGuard.swift */; };
@@ -62,6 +65,7 @@
 		D49ED7E3B5EAB4587153F230 /* claude-models.json in Resources */ = {isa = PBXBuildFile; fileRef = 708576E3C4101A8F6BF23DD1 /* claude-models.json */; };
 		D88DA7D629B20963E763DA47 /* AutoWarmDecision.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D95C8268ED2E35DCC765A35 /* AutoWarmDecision.swift */; };
 		DD3A9E311D6F932F2943A800 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 17F4825DA4BF85382EFADADA /* Localizable.xcstrings */; };
+		E0A5608100E4F78863C3C0C4 /* LidSleep.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F48CD8B5089C85177B1D45B /* LidSleep.swift */; };
 		E33391F5D262478D2FC88C1E /* WakeScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 166E35057E1F11E7F1A327F8 /* WakeScheduler.swift */; };
 		E6D7A521F2B96CA5A3DB00C7 /* QuotaProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0ECCEAAAD4F2D01A85698B2 /* QuotaProvider.swift */; };
 		E806388933B9087D09ED9144 /* MenuBarLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E94AAC800581DE96B2F6ED29 /* MenuBarLabel.swift */; };
@@ -87,6 +91,7 @@
 		2C0FFA24004A3B12BB624E6F /* Scheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scheduler.swift; sourceTree = "<group>"; };
 		3739BD62D7E5AAF6EB84DC3C /* AppState+Ext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppState+Ext.swift"; sourceTree = "<group>"; };
 		403163EC1878461ABC31E576 /* EventHistoryCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventHistoryCoordinator.swift; sourceTree = "<group>"; };
+		492919773B41E2176DABB931 /* AntigravityLocalServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AntigravityLocalServer.swift; sourceTree = "<group>"; };
 		49B746DCC20AD7D805F1500B /* ProviderAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderAccount.swift; sourceTree = "<group>"; };
 		4DD0A6F158460741008A6DC8 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		4EF5E1D93AD32696B52BFCBC /* WelcomeGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeGuideView.swift; sourceTree = "<group>"; };
@@ -104,10 +109,12 @@
 		7A6F087F318D56CEBBE69160 /* codex-models.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "codex-models.json"; sourceTree = "<group>"; };
 		7D771338667A53F8FD96D244 /* LocalUsageProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalUsageProvider.swift; sourceTree = "<group>"; };
 		7D95C8268ED2E35DCC765A35 /* AutoWarmDecision.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoWarmDecision.swift; sourceTree = "<group>"; };
+		7F48CD8B5089C85177B1D45B /* LidSleep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LidSleep.swift; sourceTree = "<group>"; };
 		80E94299AA2ED85FD7D6B3B6 /* UsageHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageHistory.swift; sourceTree = "<group>"; };
 		8AA0B158FEC9459E92677A33 /* NotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationManager.swift; sourceTree = "<group>"; };
 		8B55E7AA18695B4771A49FD2 /* CredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CredentialStore.swift; sourceTree = "<group>"; };
 		929031B3AE0ABEF7C233528B /* IntegrationCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntegrationCommand.swift; sourceTree = "<group>"; };
+		9650FAB7082883EA40864796 /* LidSleepControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LidSleepControl.swift; sourceTree = "<group>"; };
 		983850953D9EC6CDFC1DE171 /* QuotaWarmerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotaWarmerApp.swift; sourceTree = "<group>"; };
 		98917F67C6611F34831F684C /* MenuContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuContent.swift; sourceTree = "<group>"; };
 		9D9A237728C8CC1E981C24F6 /* AppearanceMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceMode.swift; sourceTree = "<group>"; };
@@ -140,6 +147,7 @@
 		F5FDFE84B63B04B2AEAD59DB /* QuotaWarmer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = QuotaWarmer.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F63713716548C432BF7A35A5 /* AppLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLanguage.swift; sourceTree = "<group>"; };
 		F8BDF5751BAAA302161C7A04 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
+		FA10B1F61AEB06179EB6C301 /* ProviderOrder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderOrder.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -184,8 +192,10 @@
 				1DCBDB4DB1F1C51C1F117DCD /* EventLog.swift */,
 				A8043604CEC5B92D776515A5 /* ImpactReport.swift */,
 				929031B3AE0ABEF7C233528B /* IntegrationCommand.swift */,
+				7F48CD8B5089C85177B1D45B /* LidSleep.swift */,
 				D7D2041414DD952EC90B55D4 /* OnboardingFlow.swift */,
 				49B746DCC20AD7D805F1500B /* ProviderAccount.swift */,
+				FA10B1F61AEB06179EB6C301 /* ProviderOrder.swift */,
 				627C4B1A863EBEBCD11D305E /* QuotaAlerts.swift */,
 				1577681C89107051CD944BCA /* QuotaDisplay.swift */,
 				AB074D737482A5E4EA69E4E1 /* QuotaModels.swift */,
@@ -201,10 +211,12 @@
 		3C02E7E23A27E99B0914BBFC /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				492919773B41E2176DABB931 /* AntigravityLocalServer.swift */,
 				8B55E7AA18695B4771A49FD2 /* CredentialStore.swift */,
 				0D3454470E2CC3AC8ACED995 /* DiagnosticLogger.swift */,
 				E9C82B875CB3FBC357C72CE9 /* DiagnosticsExport.swift */,
 				753912DEFCB6218C021EB1E3 /* KeepAwake.swift */,
+				9650FAB7082883EA40864796 /* LidSleepControl.swift */,
 				7D771338667A53F8FD96D244 /* LocalUsageProvider.swift */,
 				A2ED6A0B93CBD320D269C645 /* ModelCatalog.swift */,
 				8AA0B158FEC9459E92677A33 /* NotificationManager.swift */,
@@ -356,6 +368,7 @@
 			files = (
 				C9E84C2F8C352AAC98DEC9DE /* AccountsCoordinator.swift in Sources */,
 				F20BE3E4612D5587FF1E585D /* AccountsSection.swift in Sources */,
+				1F08B0AC8D6389FDA80238A2 /* AntigravityLocalServer.swift in Sources */,
 				737C077D9B36EB603128B662 /* AppDelegate.swift in Sources */,
 				8AF382DD025C19DF5A31F4F0 /* AppLanguage.swift in Sources */,
 				BA17B4868EA7EE3D74A2C111 /* AppSettings.swift in Sources */,
@@ -383,6 +396,8 @@
 				E91C0B2EF6591FEC0F0D0148 /* IntegrationCommand.swift in Sources */,
 				068693CB3F2B32934A68EDFD /* IntegrationURLHandler.swift in Sources */,
 				A19CF6D29161B5058907B92A /* KeepAwake.swift in Sources */,
+				E0A5608100E4F78863C3C0C4 /* LidSleep.swift in Sources */,
+				4E81FFD97A490B4531D6455F /* LidSleepControl.swift in Sources */,
 				3809EB9EFF69E2B86CC7E07F /* LocalUsageProvider.swift in Sources */,
 				C7A75684B732A7F922EBB865 /* MainTabView.swift in Sources */,
 				E806388933B9087D09ED9144 /* MenuBarLabel.swift in Sources */,
@@ -393,6 +408,7 @@
 				11B4D0237A2B537F437E5315 /* OnboardingFlow.swift in Sources */,
 				0D33EE868A2197DAE6DDD2EB /* OnboardingView.swift in Sources */,
 				3E253C1A1EE7E9A61FB598F7 /* ProviderAccount.swift in Sources */,
+				99F413EB7792CDA24DB4EBFA /* ProviderOrder.swift in Sources */,
 				B64C10EDD08BE7058842D94F /* QuotaAlerts.swift in Sources */,
 				85F055597B6499A00DD4D7A8 /* QuotaDisplay.swift in Sources */,
 				CE6BC22526562A62F1A35C52 /* QuotaIntents.swift in Sources */,

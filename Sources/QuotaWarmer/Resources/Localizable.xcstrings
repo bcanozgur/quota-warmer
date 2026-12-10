@@ -1153,6 +1153,38 @@
         }
       }
     },
+    "5h %lld%%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5h %lld%%"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5sa %%%lld"
+          }
+        }
+      }
+    },
+    "5h --": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5h --"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5sa --"
+          }
+        }
+      }
+    },
     "5h Usage": {
       "localizations": {
         "en": {
@@ -1213,6 +1245,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "7g"
+          }
+        }
+      }
+    },
+    "7d %lld%%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7d %lld%%"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7g %%%lld"
+          }
+        }
+      }
+    },
+    "7d --": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7d --"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7g --"
           }
         }
       }
@@ -1629,6 +1693,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Başka bir hesap bu klasörü zaten kullanıyor."
+          }
+        }
+      }
+    },
+    "Antigravity needs signing in. Sign in inside Antigravity, then Refresh.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antigravity needs signing in. Sign in inside Antigravity, then Refresh."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antigravity'de oturum açılması gerekiyor. Antigravity içinde oturum açın, ardından Yenile'ye tıklayın."
           }
         }
       }
@@ -2817,6 +2897,22 @@
         }
       }
     },
+    "Drag to reorder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag to reorder"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sıralamak için sürükleyin"
+          }
+        }
+      }
+    },
     "Each row is one of the last 7 days, today at the bottom; each column is an hour of the day, 00 to 23 (your local time). Darker squares mean more tokens; hover a square for its total.%@": {
       "localizations": {
         "en": {
@@ -2849,6 +2945,22 @@
         }
       }
     },
+    "Even on battery, while Keep Awake is on · asks for your admin password once": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Even on battery, while Keep Awake is on · asks for your admin password once"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Awake açıkken, pilde bile · yönetici parolasını bir kez ister"
+          }
+        }
+      }
+    },
     "Expand %@ section": {
       "localizations": {
         "en": {
@@ -2877,6 +2989,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Geçmişi genişlet"
+          }
+        }
+      }
+    },
+    "Expanded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expanded"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açık"
           }
         }
       }
@@ -3489,18 +3617,98 @@
         }
       }
     },
-    "Keep Awake": {
+    "KEEP AWAKE": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep Awake"
+            "value": "KEEP AWAKE"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uyanık Tut"
+            "value": "UYANIK TUT"
+          }
+        }
+      }
+    },
+    "Keep Awake is off: the Mac sleeps and locks as usual. Click to keep it awake, lid closed too.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Awake is off: the Mac sleeps and locks as usual. Click to keep it awake, lid closed too."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Awake kapalı: Mac her zamanki gibi uyur ve kilitlenir. Kapak kapalıyken de uyanık tutmak için tıklayın."
+          }
+        }
+      }
+    },
+    "Keep Awake is off: the Mac sleeps and locks as usual. Click to keep it awake.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Awake is off: the Mac sleeps and locks as usual. Click to keep it awake."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uyanık Tut kapalı: Mac her zamanki gibi uyur ve kilitlenir. Uyanık tutmak için tıklayın."
+          }
+        }
+      }
+    },
+    "Keep Awake is on, lid closed too: this Mac won't sleep, even on battery. Click to turn it off.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Awake is on, lid closed too: this Mac won't sleep, even on battery. Click to turn it off."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Awake açık, kapak kapalıyken de: bu Mac pilde bile uyumaz. Kapatmak için tıklayın."
+          }
+        }
+      }
+    },
+    "Keep Awake is on: this Mac won't sleep or lock. Click to turn it off.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Awake is on: this Mac won't sleep or lock. Click to turn it off."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uyanık Tut açık: bu Mac uyumaz ve kilitlenmez. Kapatmak için tıklayın."
+          }
+        }
+      }
+    },
+    "Keep Awake on": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Awake on"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Awake açık"
           }
         }
       }
@@ -3533,22 +3741,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yeniden başlatmadan sonra kota takibini sürdürür."
-          }
-        }
-      }
-    },
-    "Keeps the Mac awake and unlocked while on. A closed lid on battery can still put it to sleep.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keeps the Mac awake and unlocked while on. A closed lid on battery can still put it to sleep."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Açıkken Mac uyanık ve kilitsiz kalır. Pildeyken kapak kapatılırsa yine de uyuyabilir."
           }
         }
       }
@@ -4241,6 +4433,38 @@
         }
       }
     },
+    "Move Down": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Down"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aşağı taşı"
+          }
+        }
+      }
+    },
+    "Move Up": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Up"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yukarı taşı"
+          }
+        }
+      }
+    },
     "Name": {
       "localizations": {
         "en": {
@@ -4657,18 +4881,18 @@
         }
       }
     },
-    "Off — the Mac sleeps and locks as usual.": {
+    "On": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Off — the Mac sleeps and locks as usual."
+            "value": "On"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kapalı — Mac her zamanki gibi uyur ve kilitlenir."
+            "value": "Açık"
           }
         }
       }
@@ -4685,22 +4909,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Her pencerenin%@ sıfırlanmadan önce ortalama ne kadar dolduğu. Düşük, kotanın kullanılmadan kaldığı; yüksek, çoğunu kullandığınız anlamına gelir."
-          }
-        }
-      }
-    },
-    "On — this Mac won't sleep or lock.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "On — this Mac won't sleep or lock."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Açık — bu Mac uyumaz ve kilitlenmez."
           }
         }
       }
@@ -5777,6 +5985,22 @@
         }
       }
     },
+    "Reorder %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reorder %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sırasını değiştir"
+          }
+        }
+      }
+    },
     "Report an Issue": {
       "localizations": {
         "en": {
@@ -6417,6 +6641,38 @@
         }
       }
     },
+    "Show the models that share this group's limits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the models that share this group's limits"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu grubun limitlerini paylaşan modelleri göster"
+          }
+        }
+      }
+    },
+    "Show this group's limits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show this group's limits"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu grubun limitlerini göster"
+          }
+        }
+      }
+    },
     "Showing %@ quota left (counts down from 100%%). Click to show quota used.": {
       "localizations": {
         "en": {
@@ -6653,6 +6909,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "macOS ile başlat"
+          }
+        }
+      }
+    },
+    "Stay Awake With Lid Closed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stay Awake With Lid Closed"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapak Kapalıyken Uyanık Kal"
           }
         }
       }
@@ -7069,6 +7341,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bu sağlayıcı izlenmiyor veya ısıtılmıyor."
+          }
+        }
+      }
+    },
+    "This tool watches only the account signed in to its app.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This tool watches only the account signed in to its app."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu araç yalnızca uygulamasında oturum açmış hesabı izler."
           }
         }
       }
@@ -8845,38 +9133,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "~/.%@-work"
-          }
-        }
-      }
-    },
-    "~/.claude · default": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "~/.claude · default"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "~/.claude · varsayılan"
-          }
-        }
-      }
-    },
-    "~/.codex · default": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "~/.codex · default"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "~/.codex · varsayılan"
           }
         }
       }

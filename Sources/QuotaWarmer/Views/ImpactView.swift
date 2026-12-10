@@ -61,7 +61,7 @@ struct ImpactView: View {
             )
         }
         return ImpactReport.make(inputs: inputs, range: range, now: Date()) { kind, model in
-            ModelCatalogStore.shared(for: kind).catalog?.model(for: model)
+            ModelCatalogStore.shared(for: kind)?.catalog?.model(for: model)
         }
     }
 

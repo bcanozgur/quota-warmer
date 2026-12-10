@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct MainTabView: View {
     @EnvironmentObject var appState: AppState
@@ -6,12 +7,13 @@ struct MainTabView: View {
     // Session-only display state — never persisted, so every popover open
     // starts with both provider sections expanded (empty = nothing collapsed).
     @State private var collapsedTools: Set<ProviderID> = []
+    /// The row whose drag handle is being dragged (reordering).
+    @State private var draggingTool: ProviderID?
 
     var body: some View {
         // Fixed, non-scrolling overview — only Settings scrolls.
         VStack(alignment: .leading, spacing: DS.Page.spacing) {
             PanelHeader(title: "QuotaWarmer") { automationControl }
-            keepAwakeRow
             if let warning = appState.watcherStatusText { watcherWarning(warning) }
             if !outcomeTools.isEmpty { statusCard }
             providerList
@@ -37,35 +39,26 @@ struct MainTabView: View {
         .help("QuotaWarmer hasn't completed a quota check recently — it may be offline or blocked.")
     }
 
-    /// Labeled "Keep Awake" switch under the header. The subtitle spells the
-    /// state out so it never relies on the switch's color alone.
-    private var keepAwakeRow: some View {
-        let on = appState.keepAwakeEnabled
-        return HStack(spacing: 9) {
-            Image(systemName: on ? "cup.and.saucer.fill" : "cup.and.saucer")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(on ? DS.C.green : DS.C.textSub)
-                .frame(width: 18)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Keep Awake")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(DS.C.text)
-                Text(on ? "On — this Mac won't sleep or lock." : "Off — the Mac sleeps and locks as usual.")
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(on ? DS.C.green : DS.C.textMuted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-            }
-            Spacer(minLength: 6)
-            Toggle(isOn: Binding(get: { on }, set: { appState.setKeepAwake($0) })) { Text("Keep Awake") }
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .tint(DS.C.green)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .dsCard()
-        .help("Keeps the Mac awake and unlocked while on. A closed lid on battery can still put it to sleep.")
+    /// Keep Awake as one header button. The icon is filled while on (not
+    /// color alone), and the tooltip and VoiceOver value spell the state out.
+    private var keepAwakeButton: some View {
+        let on = appState.keepAwakeEnabled || appState.lidSleepDisabled
+        let help: LocalizedStringKey = !on
+            ? (appState.keepAwakeLidClosed
+                ? "Keep Awake is off: the Mac sleeps and locks as usual. Click to keep it awake, lid closed too."
+                : "Keep Awake is off: the Mac sleeps and locks as usual. Click to keep it awake.")
+            : (appState.lidSleepDisabled
+                ? "Keep Awake is on, lid closed too: this Mac won't sleep, even on battery. Click to turn it off."
+                : "Keep Awake is on: this Mac won't sleep or lock. Click to turn it off.")
+        return IconButton(
+            systemName: on ? "cup.and.saucer.fill" : "cup.and.saucer",
+            help: help,
+            tint: on ? DS.C.green : DS.C.textSub,
+            border: on ? DS.C.green.opacity(0.30) : DS.C.border,
+            size: 26,
+            isDisabled: appState.lidSleepBusy
+        ) { appState.setKeepAwake(!on) }
+        .accessibilityValue(Text(on ? "On" : "Off"))
     }
 
     private var automationControl: some View {
@@ -75,6 +68,7 @@ struct MainTabView: View {
 
         let fetching = appState.providers.contains { appState.state(for: $0).isFetchingQuota }
         return HStack(spacing: 7) {
+            keepAwakeButton
             // Double-arrow icon (the per-tool buttons use a single arrow) = "both".
             // While refreshing it stays the same icon, just dimmed and not clickable.
             IconButton(
@@ -95,6 +89,7 @@ struct MainTabView: View {
             .opacity(fetching ? 0.4 : 1)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: fetching)
             StatusBadge(text: paused ? "Paused" : "Active", color: stateColor)
+                .help(helpText)
 
             IconButton(
                 systemName: paused ? "play.fill" : "pause.fill",
@@ -104,7 +99,6 @@ struct MainTabView: View {
                 size: 26
             ) { appState.globalPassive.toggle() }
         }
-        .help(helpText)
     }
 
     /// One card per provider, so each reads as its own panel.
@@ -113,6 +107,12 @@ struct MainTabView: View {
             ForEach(appState.providers) { tool in
                 providerRow(tool)
                     .dsCard()
+                    .onDrop(of: [.text], delegate: ProviderReorderDropDelegate(
+                        target: tool,
+                        dragging: $draggingTool,
+                        animate: !reduceMotion,
+                        move: { appState.moveProvider($0, onto: tool) }
+                    ))
             }
         }
     }
@@ -123,12 +123,15 @@ struct MainTabView: View {
         return VStack(alignment: .leading, spacing: collapsed ? 0 : 10) {
             // Tool name on the left, the same mode / refresh / pin controls on
             // the right (where the reference shows the plan badge).
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                reorderHandle(tool)
                 Button(action: { toggleCollapsed(tool) }) {
                     HStack(spacing: 6) {
                         Text(tool.shortName)
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(DS.C.text)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                         Image(systemName: collapsed ? "chevron.down" : "chevron.up")
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(DS.C.textMuted)
@@ -141,6 +144,7 @@ struct MainTabView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableButtonStyle())
+                .layoutPriority(1)
                 .accessibilityLabel(Text(collapsed ? "Expand \(tool.shortName) section" : "Collapse \(tool.shortName) section"))
                 Spacer(minLength: 6)
                 ToolModeMenu(mode: state.mode, compact: true) { appState.setMode($0, for: tool) }
@@ -190,6 +194,30 @@ struct MainTabView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, collapsed ? 6 : 10)
+    }
+
+    /// Drag this to reorder the cards; the panel sidebar and menu bar follow.
+    /// VoiceOver gets Move Up / Move Down actions instead of dragging.
+    private func reorderHandle(_ tool: ProviderID) -> some View {
+        let order = appState.providers
+        let index = order.firstIndex(of: tool)
+        return DragGripIcon()
+            .frame(width: 16, height: 22)
+            .contentShape(Rectangle())
+            .help("Drag to reorder")
+            .onDrag {
+                draggingTool = tool
+                return NSItemProvider(object: tool.storageKey as NSString)
+            }
+            .accessibilityElement()
+            .accessibilityLabel(Text("Reorder \(tool.shortName)"))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: Text("Move Up")) {
+                if let index, index > 0 { appState.moveProvider(tool, onto: order[index - 1]) }
+            }
+            .accessibilityAction(named: Text("Move Down")) {
+                if let index, index + 1 < order.count { appState.moveProvider(tool, onto: order[index + 1]) }
+            }
     }
 
     private func toggleCollapsed(_ tool: ProviderID) {
@@ -380,5 +408,52 @@ struct HistoryRow: View {
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm"
         return formatter.string(from: date)
+    }
+}
+
+/// Six dots in a square: the drag handle on each overview card.
+struct DragGripIcon: View {
+    var body: some View {
+        Grid(horizontalSpacing: 3, verticalSpacing: 3) {
+            ForEach(0..<3, id: \.self) { _ in
+                GridRow {
+                    Circle().frame(width: 3, height: 3)
+                    Circle().frame(width: 3, height: 3)
+                }
+            }
+        }
+        .foregroundStyle(DS.C.textMuted)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Live reorder: as the dragged card passes over another, they swap places.
+/// Only a drag that started on one of our handles (`dragging` set) reorders;
+/// other text dragged in from elsewhere is refused.
+struct ProviderReorderDropDelegate: DropDelegate {
+    let target: ProviderID
+    @Binding var dragging: ProviderID?
+    let animate: Bool
+    let move: (ProviderID) -> Void
+
+    func validateDrop(info: DropInfo) -> Bool { dragging != nil }
+
+    func dropEntered(info: DropInfo) {
+        guard let dragging, dragging != target else { return }
+        if animate {
+            withAnimation(.easeInOut(duration: 0.15)) { move(dragging) }
+        } else {
+            move(dragging)
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: dragging == nil ? .forbidden : .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        let accepted = dragging != nil
+        dragging = nil
+        return accepted
     }
 }

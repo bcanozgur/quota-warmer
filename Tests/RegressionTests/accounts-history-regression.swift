@@ -13,14 +13,16 @@ struct AccountsHistoryRegression {
     static func main() async {
         DebugLevel.current = .off
         // Price from the repo's catalog files, never the network or a user cache.
-        for tool in ToolID.allCases {
-            let store = ModelCatalogStore.shared(for: tool)
+        for tool in ModelCatalogStore.catalogTools {
+            let store = ModelCatalogStore.shared(for: tool)!
             store.remoteRefreshEnabled = false
             let path = "Sources/QuotaWarmer/Resources/\(ModelCatalogStore.resourceName(for: tool)).json"
             let catalog = try? ModelCatalog.decode(Data(contentsOf: URL(fileURLWithPath: path)))
             check(catalog.map { store.adopt($0, source: "repo") } == true, "repo \(tool) catalog loads")
         }
         testAppSettings()
+        testLidSleep()
+        testProviderOrder()
         testProviderIdentity()
         testAccountEnvironment()
         testKeychainServiceNames()
@@ -49,6 +51,19 @@ struct AccountsHistoryRegression {
 
     /// Key strings are the on-disk format of existing installs; this pins them
     /// and every default so a refactor cannot silently rename or re-default one.
+    static func testProviderOrder() {
+        let claude = ProviderID.default(.claude), codex = ProviderID.default(.codex), ag = ProviderID.default(.antigravity)
+        let work = ProviderID(kind: .claude, accountID: "work")
+        let builtIn = [claude, work, codex, ag]
+        expect(ProviderOrder.apply([], to: builtIn), builtIn, "no saved order keeps the built-in order")
+        expect(ProviderOrder.apply(["antigravity", "codex", "claude.work", "claude"], to: builtIn), [ag, codex, work, claude], "saved order is applied")
+        expect(ProviderOrder.apply(["antigravity", "claude"], to: builtIn), [ag, claude, work, codex], "unsaved providers follow the saved ones in built-in order")
+        expect(ProviderOrder.apply(["gone", "codex"], to: [claude, codex]), [codex, claude], "a removed provider's key is ignored")
+        expect(ProviderOrder.moving(ag, onto: claude, in: [claude, codex, ag]), [ag, claude, codex], "drag up takes the target's slot")
+        expect(ProviderOrder.moving(claude, onto: ag, in: [claude, codex, ag]), [codex, ag, claude], "drag down takes the target's slot")
+        expect(ProviderOrder.moving(codex, onto: codex, in: [claude, codex, ag]), [claude, codex, ag], "dropping on itself changes nothing")
+    }
+
     static func testAppSettings() {
         typealias K = AppSettings.Key
         let pinned: [(String, String)] = [
@@ -69,6 +84,8 @@ struct AccountsHistoryRegression {
             (K.globalHotKeyModifiers, "globalHotKeyModifiers"),
             (K.onboardingCompletedVersion, "onboardingCompletedVersion"), (K.onboardingDismissed, "onboardingDismissed"),
             (K.launchAtLogin, "launchAtLogin"), (K.debugLevel, "debugLevel"), (K.accounts, "accounts.v1"),
+            (K.providerOrder, "providerOrder"),
+            (K.keepAwakeLidClosed, "keepAwakeLidClosed"), (K.lidSleepDisabledByApp, "lidSleepDisabledByApp"),
             (K.toolMode("claude.work"), "toolMode.claude.work"),
             (K.toolActiveLegacy("codex"), "toolActive.codex"),
             (K.menuBarVisible("codex"), "menuBarVisible.codex"),
@@ -87,6 +104,9 @@ struct AccountsHistoryRegression {
         defer { defaults.removePersistentDomain(forName: suite) }
         var settings = AppSettings(defaults: defaults)
         expect(settings.refreshInterval, 300, "default refresh interval")
+        expect(settings.providerOrder, [], "default provider order is empty (built-in order)")
+        settings.providerOrder = ["antigravity", "claude"]
+        expect(settings.providerOrder, ["antigravity", "claude"], "provider order round-trips")
         expect(settings.windowDuration, 5 * 3600, "default window duration")
         expect(settings.rateLimitGuard, true, "default rate-limit guard on")
         expect(settings.globalPassive, false, "default not paused")
@@ -97,6 +117,13 @@ struct AccountsHistoryRegression {
         expect(settings.onboardingCompletedVersion, nil, "default onboarding version unset")
         expect(settings.onboardingDismissed, false, "default banner not dismissed")
         expect(settings.lastMorningWarmDay("claude"), nil, "default no morning day")
+        expect(settings.keepAwakeLidClosed, true, "default lid-closed keep-awake on")
+        settings.keepAwakeLidClosed = false
+        expect(settings.keepAwakeLidClosed, false, "lid-closed keep-awake can be turned off")
+        expect(settings.lidSleepDisabledByApp, false, "default no lid-sleep marker")
+        settings.lidSleepDisabledByApp = true
+        expect(defaults.bool(forKey: "lidSleepDisabledByApp"), true, "lid-sleep marker writes its key")
+        settings.lidSleepDisabledByApp = false
 
         defaults.set(0, forKey: "refreshInterval")
         expect(settings.refreshInterval, 300, "a stored 0 refresh interval falls back to 300")
@@ -119,6 +146,47 @@ struct AccountsHistoryRegression {
         settings = AppSettings(defaults: defaults)
         settings.migrateIfNeeded()
         expect(settings.schemaVersion, AppSettings.currentSchemaVersion, "migration is idempotent")
+    }
+
+    // MARK: - Keep Awake lid-closed mode
+
+    static func testLidSleep() {
+        let disabled = """
+        System-wide power settings:
+         SleepDisabled\t\t1
+        Currently in use:
+         standby              1
+         sleep                1
+        """
+        let allowed = """
+        System-wide power settings:
+        Currently in use:
+         standby              1
+         sleep                1 (sleep prevented by powerd)
+        """
+        let zero = "System-wide power settings:\n SleepDisabled\t\t0\nCurrently in use:\n"
+        expect(LidSleep.isSleepDisabled(pmsetOutput: disabled), true, "SleepDisabled 1 parses as disabled")
+        expect(LidSleep.isSleepDisabled(pmsetOutput: allowed), false, "missing SleepDisabled line means sleep allowed")
+        expect(LidSleep.isSleepDisabled(pmsetOutput: zero), false, "SleepDisabled 0 parses as allowed")
+        expect(LidSleep.isSleepDisabled(pmsetOutput: ""), nil, "unreadable pmset output is unknown")
+
+        expect(LidSleep.launchAction(markerSet: false, sleepDisabled: true), .none,
+               "a disablesleep the user set themselves is never undone")
+        expect(LidSleep.launchAction(markerSet: true, sleepDisabled: true), .restore, "left-over disablesleep is restored")
+        expect(LidSleep.launchAction(markerSet: true, sleepDisabled: nil), .restore, "unknown state with marker restores")
+        expect(LidSleep.launchAction(markerSet: true, sleepDisabled: false), .forgetMarker,
+               "already-allowed sleep only drops the marker")
+
+        expect(LidSleep.disableCommand, "/usr/bin/pmset -a disablesleep 1", "disable command is fixed")
+        expect(LidSleep.restoreCommand, "/usr/bin/pmset -a disablesleep 0", "restore command is fixed")
+
+        expect(LidSleep.sudoersPath, "/private/etc/sudoers.d/quotawarmer-lidsleep", "sudoers drop-in path is fixed")
+        expect(LidSleep.sudoersRule(user: "berke.can_1"),
+               "berke.can_1 ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 1, /usr/bin/pmset -a disablesleep 0\n",
+               "sudoers rule allows only the two disablesleep commands for one user")
+        for bad in ["", "-root", "a b", "x,ALL", "evil\nALL ALL=(ALL) NOPASSWD: ALL", "%admin", "user'q", String(repeating: "a", count: 65)] {
+            expect(LidSleep.sudoersRule(user: bad), nil, "sudoers rule rejects unsafe user name \(bad.debugDescription)")
+        }
     }
 
     // MARK: - Accounts
@@ -274,6 +342,43 @@ struct AccountsHistoryRegression {
         check(weeklyOnly?.fiveHour == nil, "last known: an unsettled rollover sample restores no 5h window")
         check(weeklyOnly?.lastKnownWindowEnded(now: now) == false, "last known: no 5h window never counts as ended")
         check(QuotaSample(t: now, s: nil, w: nil, r: nil).lastKnownSnapshot(tool: .claude) == nil, "last known: an empty sample restores nothing")
+
+        // Antigravity relaunched while its app is closed: every model group is
+        // restored for display, with its reset times; the windows stay the sample's.
+        var grouped = snapshot(at: now, sessionUsed: 0.65, weeklyUsed: 0.17, resetAt: now.addingTimeInterval(3600))
+        grouped.groups = [
+            QuotaGroup(id: "gemini", name: "Gemini Models", models: ["Gemini 4"],
+                       fiveHour: grouped.fiveHour,
+                       weekly: QuotaMetric(name: "Weekly", usedPercent: 0.17, remainingPercent: 0.83,
+                                           resetAt: now.addingTimeInterval(6 * 86400), detail: nil),
+                       isPrimary: true),
+            QuotaGroup(id: "3p", name: "Claude and GPT models", models: ["Claude Opus 5.5"],
+                       fiveHour: QuotaMetric(name: "5h", usedPercent: 0, remainingPercent: 1,
+                                             resetAt: now.addingTimeInterval(5 * 3600), detail: nil, isIdle: true),
+                       weekly: QuotaMetric(name: "Weekly", usedPercent: 0.1, remainingPercent: 0.9,
+                                           resetAt: now.addingTimeInterval(6 * 86400), detail: nil),
+                       isPrimary: false),
+        ]
+        let groupsRecord = QuotaGroupsRecord(snapshot: grouped)
+        check(QuotaGroupsRecord(snapshot: snapshot(at: now, sessionUsed: 0.2, weeklyUsed: 0.1, resetAt: nil)) == nil,
+              "groups record: a single-limit provider stores none")
+        let groupsEncoder = JSONEncoder(); groupsEncoder.dateEncodingStrategy = .secondsSince1970
+        let groupsDecoder = JSONDecoder(); groupsDecoder.dateDecodingStrategy = .secondsSince1970
+        let groupsData = groupsRecord.flatMap { try? groupsEncoder.encode($0) }
+        let decodedGroups = groupsData.flatMap { try? groupsDecoder.decode(QuotaGroupsRecord.self, from: $0) }
+        check(decodedGroups == groupsRecord, "groups record: round-trips through JSON")
+        let groupedSample = QuotaSample(snapshot: grouped)
+        let later = now.addingTimeInterval(600)
+        let restoredGroups = groupedSample?.lastKnownSnapshot(tool: .antigravity, groups: decodedGroups, now: later)
+        expect(restoredGroups?.groups.map(\.name), ["Gemini Models", "Claude and GPT models"], "last known: every model group is restored")
+        expect(restoredGroups?.groups.first?.weekly?.resetAt, now.addingTimeInterval(6 * 86400), "last known: a group's weekly reset is restored")
+        check(restoredGroups?.groups.last?.fiveHour?.isIdle == true, "last known: an idle group window stays idle")
+        expect(restoredGroups?.groups.last?.fiveHour?.resetAt, later.addingTimeInterval(ToolID.antigravity.windowDuration),
+               "last known: an idle group's reset projection restarts at restore time")
+        check(restoredGroups?.weekly?.resetAt == nil, "last known: the snapshot's own windows still come from the sample")
+        let staleRecord = QuotaGroupsRecord(t: now.addingTimeInterval(-3600), groups: groupsRecord?.groups ?? [])
+        check(groupedSample?.lastKnownSnapshot(tool: .antigravity, groups: staleRecord)?.groups.isEmpty == true,
+              "last known: a groups record older than the sample is ignored")
 
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .secondsSince1970

@@ -116,6 +116,16 @@ enum QuotaDisplay {
             ? String(localized: "\(value)% left") : String(localized: "\(value)% used")
     }
 
+    /// Collapsed model-group line: `5h 64% · 7d 90%` in the chosen mode
+    /// (Turkish: `5sa %64 · 7g %90`). A missing window shows `--`.
+    static func groupSummary(fiveHour: Double?, weekly: Double?, mode: QuotaDisplayMode) -> String {
+        let session = fiveHour.map { String(localized: "5h \(percent(remainingFraction: $0, mode: mode))%") }
+            ?? String(localized: "5h --")
+        let week = weekly.map { String(localized: "7d \(percent(remainingFraction: $0, mode: mode))%") }
+            ?? String(localized: "7d --")
+        return "\(session) · \(week)"
+    }
+
     /// Menu-bar countdown: `3h05m`, `42m`, `2d4h` (Turkish: `3sa05dk`, `42dk`, `2g4sa`).
     static func compactTime(_ secs: TimeInterval) -> String {
         let total = max(0, Int(secs))

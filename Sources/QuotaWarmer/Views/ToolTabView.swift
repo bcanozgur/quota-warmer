@@ -26,7 +26,9 @@ struct ToolTabView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             AutoWarmStatusLine(toolState: toolState, now: now)
-            tokenUsageSection
+            if toolState.tool.kind.isCLI {
+                tokenUsageSection
+            }
             actions
         }
         .padding(.horizontal, DS.Page.side)
@@ -50,8 +52,112 @@ struct ToolTabView: View {
         }
     }
 
+    /// Groups whose expanded state the user toggled (non-primary groups start
+    /// collapsed; the primary group's model list too).
+    @State private var expandedGroups: Set<String> = []
+
     /// Session + Weekly in one card, laid out exactly like the overview rows.
+    /// A provider with separately limited model groups (Antigravity) gets one
+    /// section per group: the primary group open, the others collapsed.
+    @ViewBuilder
     private var quotaCard: some View {
+        if let groups = toolState.quotaSnapshot?.groups, !groups.isEmpty {
+            groupedQuotaCard(groups)
+        } else {
+            singleQuotaCard
+        }
+    }
+
+    private func groupedQuotaCard(_ groups: [QuotaGroup]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+                if index > 0 {
+                    Rectangle().fill(DS.C.borderSoft).frame(height: 1)
+                }
+                groupSection(group)
+            }
+        }
+        .padding(DS.Page.cardPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .dsCard()
+    }
+
+    private func groupSection(_ group: QuotaGroup) -> some View {
+        let expanded = group.isPrimary || expandedGroups.contains(group.id)
+        let modelsKey = "models:" + group.id
+        let showModels = expandedGroups.contains(modelsKey)
+        return VStack(alignment: .leading, spacing: 8) {
+            Button {
+                // No animation: the panel window follows the content height, and an
+                // animated height resizes the window every frame (its frame flickers).
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    let key = group.isPrimary ? modelsKey : group.id
+                    if expandedGroups.contains(key) { expandedGroups.remove(key) } else { expandedGroups.insert(key) }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: (group.isPrimary ? showModels : expanded) ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(DS.C.textMuted)
+                        .frame(width: 10)
+                    Text(group.name)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(DS.C.text)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    if !expanded {
+                        Text(groupSummary(group))
+                            .font(DS.mono(10.5, weight: .medium))
+                            .foregroundStyle(DS.C.textSub)
+                            .lineLimit(1)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(group.name))
+            .accessibilityValue(Text(expanded ? String(localized: "Expanded") : groupSummary(group)))
+            .help(group.isPrimary
+                  ? String(localized: "Show the models that share this group's limits")
+                  : String(localized: "Show this group's limits"))
+
+            if expanded {
+                if !group.models.isEmpty, group.isPrimary ? showModels : true {
+                    Text(group.models.joined(separator: " · "))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(DS.C.textSub)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 16)
+                }
+                windowRow(
+                    title: String(localized: "Session"),
+                    accessibilityName: String(localized: "\(group.name) 5-hour window"),
+                    metric: group.fiveHour,
+                    resetAt: group.fiveHour?.resetAt,
+                    windowDuration: toolState.tool.windowDuration
+                )
+                windowRow(
+                    title: String(localized: "Weekly"),
+                    accessibilityName: String(localized: "\(group.name) weekly window"),
+                    metric: group.weekly,
+                    resetAt: group.weekly?.resetAt,
+                    windowDuration: toolState.tool.weeklyWindowDuration
+                )
+            }
+        }
+    }
+
+    private func groupSummary(_ group: QuotaGroup) -> String {
+        QuotaDisplay.groupSummary(
+            fiveHour: group.fiveHour?.remainingFraction,
+            weekly: group.weekly?.remainingFraction,
+            mode: toolState.displayMode
+        )
+    }
+
+    private var singleQuotaCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             windowRow(
                 title: String(localized: "Session"),

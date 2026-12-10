@@ -68,12 +68,13 @@ struct ProviderID: Hashable, Identifiable, CustomStringConvertible {
         switch kind {
         case .claude: return "CLAUDE_CONFIG_DIR"
         case .codex:  return "CODEX_HOME"
+        case .antigravity: return "ANTIGRAVITY_HOME_UNSUPPORTED"
         }
     }
 
     /// `["CLAUDE_CONFIG_DIR": home]` for an added account, empty for the default.
     var cliEnvironment: [String: String] {
-        guard let home else { return [:] }
+        guard kind.supportsMultipleAccounts, let home else { return [:] }
         return [homeEnvironmentVariable: home]
     }
 
@@ -84,14 +85,20 @@ struct ProviderID: Hashable, Identifiable, CustomStringConvertible {
         switch kind {
         case .claude: return root.appendingPathComponent("projects")
         case .codex:  return root.appendingPathComponent("sessions")
+        case .antigravity: return nil
         }
     }
 
     /// The login command a user runs once to sign this account in, with the
     /// home already exported. The path is single-quoted for the shell.
     var loginCommand: String {
-        let cli = kind == .claude ? "claude auth login" : "codex login"
-        guard let home else { return cli }
+        let cli: String
+        switch kind {
+        case .claude: cli = "claude auth login"
+        case .codex: cli = "codex login"
+        case .antigravity: cli = "open -a Antigravity"
+        }
+        guard kind.supportsMultipleAccounts, let home else { return cli }
         return "\(homeEnvironmentVariable)=\(ProviderID.shellQuoted(home)) \(cli)"
     }
 

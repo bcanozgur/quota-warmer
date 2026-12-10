@@ -108,6 +108,19 @@ struct SettingsTabView: View {
                     }
                 }
 
+                group("KEEP AWAKE") {
+                    row(icon: "laptopcomputer", title: "Stay Awake With Lid Closed",
+                        subtitle: "Even on battery, while Keep Awake is on · asks for your admin password once") {
+                        Toggle(isOn: Binding(
+                            get: { appState.keepAwakeLidClosed },
+                            set: { appState.setKeepAwakeLidClosed($0) }
+                        )) { Text("Stay Awake With Lid Closed") }
+                        .labelsHidden()
+                        .toggleStyle(.switch).scaleEffect(0.75).tint(DS.C.green)
+                        .disabled(appState.lidSleepBusy)
+                    }
+                }
+
                 group("SHORTCUTS") {
                     HotKeySettingsSection()
                 }

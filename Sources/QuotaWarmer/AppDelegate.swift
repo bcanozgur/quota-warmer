@@ -13,8 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var statusItem: NSStatusItem!
     private var panel: NSPanel?
-    private var heightObserver: AnyCancellable?
     private var cancellables = Set<AnyCancellable>()
+    private var heightObserver: AnyCancellable?
     private var lastCloseAt: Date = .distantPast
 
     override init() {
@@ -48,6 +48,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         GlobalHotKey.shared.onPress = { [weak self] in self?.togglePanelFromHotKey() }
         GlobalHotKey.shared.reload()
+        appState.restoreLidSleepIfLeftOver()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        appState.restoreLidSleepOnQuit()
     }
 
     // MARK: - Integrations
@@ -82,6 +87,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         lastImageKey = key
         statusItem?.button?.image = MenuBarStatus.image(for: appState)
         statusItem?.button?.setAccessibilityLabel(MenuBarStatus.accessibilityLabel(for: appState))
+        applyKeepAwakeFrame(MenuBarStatus.keepAwakeOn(appState))
+    }
+
+    private var keepAwakeFrameLayer: CALayer?
+
+    /// Orange frame around the status item while Keep Awake is on. The status
+    /// window is taller than the button (30 vs 22 pt), so the frame is a
+    /// sublayer that reaches past the button to the window's top and bottom
+    /// edges. The item's width is pinned to the image plus the border and a
+    /// small gap, replacing the status bar's wider default side padding.
+    private func applyKeepAwakeFrame(_ on: Bool) {
+        guard let button = statusItem?.button else { return }
+        button.wantsLayer = true
+        guard let host = button.layer else { return }
+        let borderWidth: CGFloat = 4
+        let contentGap: CGFloat = 2
+        guard on else {
+            statusItem?.length = NSStatusItem.variableLength
+            keepAwakeFrameLayer?.removeFromSuperlayer()
+            keepAwakeFrameLayer = nil
+            return
+        }
+        if let imageWidth = button.image?.size.width {
+            statusItem?.length = ceil(imageWidth + 2 * (borderWidth + contentGap))
+        }
+        host.masksToBounds = false
+        button.superview?.wantsLayer = true
+        button.superview?.layer?.masksToBounds = false
+        button.superview?.superview?.layer?.masksToBounds = false
+
+        // Gap between the button and the status window's top/bottom edge.
+        var vGap: CGFloat = 0
+        if let window = button.window {
+            let inWindow = button.convert(button.bounds, to: nil)
+            let windowHeight = window.frame.height
+            vGap = max(0, min(inWindow.minY, windowHeight - inWindow.maxY))
+        }
+
+        let frame = keepAwakeFrameLayer ?? CALayer()
+        frame.borderWidth = borderWidth
+        frame.cornerRadius = 7
+        frame.borderColor = NSColor.systemOrange.cgColor
+        frame.frame = host.bounds.insetBy(dx: 0, dy: -vGap)
+        frame.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+        if frame.superlayer == nil { host.addSublayer(frame) }
+        keepAwakeFrameLayer = frame
     }
 
     // MARK: - Click routing
@@ -137,6 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.fitPanelToContent() }
         return created
     }
+
 
     private func fitPanelToContent() {
         guard let panel, panel.isVisible, let hosting = panel.contentView else { return }

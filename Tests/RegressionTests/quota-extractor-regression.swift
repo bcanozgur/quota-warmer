@@ -8,8 +8,8 @@ struct QuotaExtractorRegression {
         DebugLevel.current = .off
         // Price every test from the repo's catalog files (the same files the app
         // bundles and fetches), never the network or a user cache.
-        for tool in ToolID.allCases {
-            let store = ModelCatalogStore.shared(for: tool)
+        for tool in ModelCatalogStore.catalogTools {
+            let store = ModelCatalogStore.shared(for: tool)!
             store.remoteRefreshEnabled = false
             require(store.adopt(repoCatalog(tool), source: "repo"), "Repo \(tool) catalog should install into the shared store")
         }
@@ -794,6 +794,9 @@ access_token=private-value
         testCodexCatalogMatching()
         testCatalogRevisionsAndUnpricedModels()
         await testCatalogWarmupModelFallback()
+        testAntigravityQuotaSummary()
+        testAntigravityDiscoveryAndRunState()
+        await testAntigravityWarmupModelFallback()
         testLocalCodexTokenUsage()
         testCurrentCodexPricingAndUnknownModels()
         testCodexSessionMetadataModelAndUTCDayBuckets()
@@ -1379,6 +1382,201 @@ access_token=private-value
         )
     }
 
+    /// Antigravity `RetrieveUserQuotaSummary`, shape measured on 2.38.0
+    /// (2026-12-07). Groups are limited separately; the Gemini group is primary.
+    private static func testAntigravityQuotaSummary() {
+        let now = ISO8601DateFormatter().date(from: "2026-12-07T12:12:00Z")!
+        let json = """
+        {"response":{"groups":[
+          {"displayName":"Claude and GPT models","description":"Models within this group: Claude Opus 5.5, Claude Sonnet 5.5",
+           "buckets":[{"bucketId":"3p-weekly","window":"weekly","remainingFraction":1},
+                      {"bucketId":"3p-5h","window":"5h","remainingFraction":1}]},
+          {"displayName":"Gemini Models","description":"Models within this group: Gemini 4 Neon, Gemini 4 Carbon, Gemini 4 Hydrogen",
+           "buckets":[{"bucketId":"gemini-weekly","window":"weekly","remainingFraction":0.89996666,"resetTime":"2026-12-14T11:41:16Z"},
+                      {"bucketId":"gemini-5h","window":"5h","remainingFraction":0.64385074,"resetTime":"2026-12-07T16:41:16Z"}]},
+          {"displayName":"Spent group","buckets":[{"bucketId":"x-5h","window":"5h","resetTime":"2026-12-07T13:00:00Z"}]}
+        ]}}
+        """
+        let payload = try! JSONSerialization.jsonObject(with: Data(json.utf8))
+        let snapshot = QuotaProvider.antigravitySnapshot(payload: payload, source: "Antigravity quota", now: now)
+        require(snapshot.tool == .antigravity, "Antigravity snapshot should carry its tool")
+        require(snapshot.groups.map(\.id) == ["gemini", "3p", "x"], "Antigravity primary (Gemini) group should come first, then provider order")
+        require(snapshot.groups.first?.isPrimary == true && snapshot.groups.filter(\.isPrimary).count == 1, "Exactly one Antigravity group is primary")
+        requireClose(snapshot.fiveHour?.remainingFraction, 0.64385074, "Antigravity 5h should be the Gemini group's")
+        requireClose(snapshot.weekly?.remainingFraction, 0.89996666, "Antigravity weekly should be the Gemini group's")
+        require(snapshot.fiveHour?.isIdle == false, "A Gemini 5h bucket with a reset is a running window")
+        require(snapshot.rawWindowKey == "Antigravity quota|2026-12-07T16:41:16Z", "Antigravity window key should use the primary 5h reset")
+        require(snapshot.groups.first?.models == ["Gemini 4 Neon", "Gemini 4 Carbon", "Gemini 4 Hydrogen"], "Antigravity group models come from the description")
+        let thirdParty = snapshot.groups[1]
+        require(thirdParty.fiveHour?.isIdle == true && thirdParty.weekly?.isIdle == true, "An untouched Antigravity group is idle")
+        require(thirdParty.fiveHour?.resetAt == now.addingTimeInterval(ToolID.antigravity.windowDuration), "An idle Antigravity 5h window gets a projected reset")
+        require(thirdParty.weekly?.resetAt == nil, "An idle Antigravity weekly window has no reset")
+        requireClose(snapshot.groups[2].fiveHour?.remainingFraction, 0, "proto3 omits a zero remainingFraction: the bucket is fully used")
+        require(snapshot.groups[2].fiveHour?.isIdle == false, "A fully used bucket is not idle")
+
+        // Gemini group untouched: idle primary keys on a stable marker.
+        let idleJSON = """
+        {"response":{"groups":[{"displayName":"Gemini Models","buckets":[
+          {"bucketId":"gemini-weekly","window":"weekly","remainingFraction":1},
+          {"bucketId":"gemini-5h","window":"5h","remainingFraction":1}]}]}}
+        """
+        let idle = QuotaProvider.antigravitySnapshot(payload: try! JSONSerialization.jsonObject(with: Data(idleJSON.utf8)), source: "Antigravity quota", now: now)
+        require(idle.rawWindowKey == "Antigravity quota|idle", "An idle Antigravity primary window keys on 'idle'")
+        require(idle.fiveHour?.isIdleFiveHourWindow == true, "An idle Antigravity 5h window must not confirm a warm-up")
+        require(idle.canAutoWarm(now: now, windowDuration: ToolID.antigravity.windowDuration), "An idle Antigravity window is claimable by auto-warm")
+
+        let empty = QuotaProvider.antigravitySnapshot(payload: ["response": [:]], source: "Antigravity quota", now: now)
+        require(empty.fiveHour == nil && empty.weekly == nil && empty.groups.isEmpty, "An Antigravity payload without groups yields no metrics")
+        require(QuotaProvider.antigravityGroupModels(nil).isEmpty, "No description, no model list")
+
+        // CLI `antigravity usage --json` fallback shape: `command.data.groups[]`
+        // with snake_case fields and Unix epoch 0 for an idle bucket's reset_time.
+        let cliJSON = """
+        {"status":"SUCCESS","command":{"name":"usage","data":{"groups":[
+          {"name":"Gemini Models","description":"Models within this group: Gemini 4 Neon, Gemini 4 Carbon",
+           "buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.3458,"reset_time":"2026-12-14T11:41:16Z"},
+                      {"id":"gemini-5h","window":"5h","remaining_fraction":0.9498,"reset_time":"2026-12-11T01:45:42Z"}]},
+          {"name":"Claude and GPT models","description":"Models within this group: Claude Opus 5.5, Claude Sonnet 5.5",
+           "buckets":[{"id":"3p-weekly","window":"weekly","remaining_fraction":0.6783,"reset_time":"2026-12-14T12:48:34Z"},
+                      {"id":"3p-5h","window":"5h","remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z"}]}
+        ]}}}
+        """
+        let cliPayload = try! AntigravityLocalServer.parseCLIQuotaOutput(exitCode: 0, stdout: Data(cliJSON.utf8), stderr: Data())
+        let cliSnapshot = QuotaProvider.antigravitySnapshot(payload: cliPayload, source: "Antigravity quota", now: now)
+        require(cliSnapshot.groups.map(\.id) == ["gemini", "3p"], "CLI usage --json should parse group ids in primary-first order")
+        requireClose(cliSnapshot.fiveHour?.remainingFraction, 0.9498, "CLI usage --json should parse remaining_fraction for 5h")
+        requireClose(cliSnapshot.weekly?.remainingFraction, 0.3458, "CLI usage --json should parse remaining_fraction for weekly")
+        require(cliSnapshot.fiveHour?.isIdle == false, "CLI active 5h bucket is not idle")
+        require(cliSnapshot.rawWindowKey == "Antigravity quota|2026-12-11T01:45:42Z", "CLI usage --json window key uses reset_time")
+        let cliThirdParty = cliSnapshot.groups[1]
+        require(cliThirdParty.fiveHour?.isIdle == true, "CLI epoch-0 reset_time (1970-01-01T00:00:00Z) with 100% left is treated as idle")
+        require(cliThirdParty.fiveHour?.resetAt == now.addingTimeInterval(ToolID.antigravity.windowDuration), "CLI idle 5h bucket gets a projected reset")
+        require(cliThirdParty.weekly?.isIdle == false, "CLI active weekly bucket is not idle")
+    }
+
+    private static func testAntigravityDiscoveryAndRunState() {
+        let file = #"{"pid":85755,"httpsPort":62057,"httpPort":62058,"lsVersion":"2.38.0","csrfToken":"0b9c2c1e-1111-4222-8333-444455556666"}"#
+        let endpoint = AntigravityLocalServer.parseDiscovery(Data(file.utf8))
+        require(endpoint?.httpPort == 62058 && endpoint?.pid == 85755 && endpoint?.version == "2.38.0", "Antigravity discovery file should give the HTTP port")
+        require(AntigravityLocalServer.parseDiscovery(Data(#"{"httpPort":62058}"#.utf8)) == nil, "A discovery file without a CSRF token is unusable")
+        require(AntigravityLocalServer.parseDiscovery(Data(#"{"httpPort":0,"csrfToken":"a"}"#.utf8)) == nil, "A discovery file with port 0 is unusable")
+        require(AntigravityLocalServer.parseDiscovery(Data(#"{"httpPort":1,"csrfToken":"a b\n"}"#.utf8)) == nil, "A CSRF token with header-breaking characters is rejected")
+        require(AntigravityLocalServer.runState(["state": ["runState": "RUN_STATE_IDLE"]]) == "RUN_STATE_IDLE", "GetConversation returns the conversation unwrapped")
+        require(AntigravityLocalServer.runState(["conversation": ["state": ["runState": "RUN_STATE_RUNNING"]]]) == "RUN_STATE_RUNNING", "A wrapped conversation also parses")
+        require(ToolID.antigravity.cliName == nil && !ToolID.antigravity.isCLI && ToolID.antigravity.isOptional, "Antigravity is an optional app, not a CLI")
+        require(!ToolID.antigravity.supportsMultipleAccounts && ProviderID.default(.antigravity).cliEnvironment.isEmpty, "Antigravity has one account and no CLI environment")
+        require(ModelCatalogStore.shared(for: .antigravity) == nil, "Antigravity has no model catalog")
+        require(ToolID.antigravityWarmupModels.allSatisfy(ModelCatalog.isSafeWarmupModel), "Antigravity warm-up models must be safe ids")
+        require(ToolID.antigravityWarmupModels.allSatisfy { $0.hasPrefix("gemini-4-") && $0.hasSuffix("-low") }, "Antigravity warm-ups use a low-effort Gemini-group model (flash_lite opens no window)")
+
+        // CLI discovery & output parsing tests.
+        let tmpHome = FileManager.default.temporaryDirectory.appendingPathComponent("qw-agy-cli-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tmpHome) }
+        #if arch(arm64)
+        let archName = "darwin-arm64"
+        #else
+        let archName = "darwin-x64"
+        #endif
+        let t3ArchDir = tmpHome.appendingPathComponent(".t3/tools/antigravity-acp/\(archName)", isDirectory: true)
+        let t3Bin = t3ArchDir.appendingPathComponent("versions/rel123/antigravity")
+        try! FileManager.default.createDirectory(at: t3Bin.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try! Data("#!/bin/sh\nexit 0\n".utf8).write(to: t3Bin)
+        try! FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: t3Bin.path)
+        try! Data(#"{"releaseId":"rel123"}"#.utf8).write(to: t3ArchDir.appendingPathComponent("active.json"))
+
+        let resolvedT3 = AntigravityLocalServer.resolveCLI(homeDirectory: tmpHome, environment: ["PATH": ""])
+        require(resolvedT3?.path == t3Bin.path, "resolveCLI should discover T3 Code's bundled antigravity binary via active.json")
+
+        let fakeBinDir = tmpHome.appendingPathComponent("fake-bin", isDirectory: true)
+        let fakeAgy = fakeBinDir.appendingPathComponent("agy")
+        try! FileManager.default.createDirectory(at: fakeBinDir, withIntermediateDirectories: true)
+        try! Data("#!/bin/sh\nexit 0\n".utf8).write(to: fakeAgy)
+        try! FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeAgy.path)
+
+        let resolvedPath = AntigravityLocalServer.resolveCLI(homeDirectory: tmpHome, environment: ["PATH": fakeBinDir.path])
+        require(resolvedPath?.path == fakeAgy.path, "resolveCLI should prefer agy on PATH over bundled binaries")
+
+        do {
+            _ = try AntigravityLocalServer.parseCLIQuotaOutput(exitCode: 1, stdout: Data(), stderr: Data("Error: user not signed in".utf8))
+            require(false, "CLI auth error must throw")
+        } catch QuotaProviderError.authFailure {
+            // expected
+        } catch {
+            require(false, "Expected authFailure for CLI sign-in error, got \(error)")
+        }
+
+        do {
+            _ = try AntigravityLocalServer.parseCLIQuotaOutput(exitCode: 1, stdout: Data(), stderr: Data("HTTP 429 rate limit exceeded".utf8))
+            require(false, "CLI rate limit must throw")
+        } catch QuotaProviderError.rateLimited {
+            // expected
+        } catch {
+            require(false, "Expected rateLimited for CLI 429 error, got \(error)")
+        }
+
+        // CLI warm-up output parsing tests.
+        let warmupOK = #"{"conversation_id":"abc-123","status":"SUCCESS","response":"Hi!"}"#
+        let parsedCID = try! AntigravityLocalServer.parseCLIWarmupOutput(
+            model: "gemini-4-hydrogen-low",
+            exitCode: 0,
+            stdout: Data(warmupOK.utf8),
+            stderr: Data()
+        )
+        require(parsedCID == "abc-123", "CLI warm-up parser should extract conversation_id for cleanup")
+
+        let invalidModelJSON = #"{"conversation_id":"","status":"ERROR","error":"invalid model selection: model foo is not recognized as a known model"}"#
+        do {
+            _ = try AntigravityLocalServer.parseCLIWarmupOutput(
+                model: "foo",
+                exitCode: 1,
+                stdout: Data(invalidModelJSON.utf8),
+                stderr: Data()
+            )
+            require(false, "CLI invalid model warm-up must throw")
+        } catch WarmupError.invalidModel(let rejected, _) {
+            require(rejected == "foo", "CLI invalid model error should carry the rejected model id")
+        } catch {
+            require(false, "Expected WarmupError.invalidModel, got \(error)")
+        }
+
+        do {
+            _ = try AntigravityLocalServer.parseCLIWarmupOutput(
+                model: "gemini-4-hydrogen-low",
+                exitCode: 1,
+                stdout: Data(),
+                stderr: Data("Error: user not authenticated".utf8)
+            )
+            require(false, "CLI unauthenticated warm-up must throw")
+        } catch WarmupError.authenticationRequired {
+            // expected
+        } catch {
+            require(false, "Expected WarmupError.authenticationRequired, got \(error)")
+        }
+    }
+
+    private static func testAntigravityWarmupModelFallback() async {
+        var tried: [String] = []
+        let result = try? await WarmupRunner.runAntigravityWarmup(models: ["gemini-4-hydrogen-low", "gemini-4-neon-low"]) { model in
+            tried.append(model)
+            if model == "gemini-4-hydrogen-low" { throw WarmupError.invalidModel(model, "unknown model") }
+            return WarmupResult(date: Date(), command: model, output: "ok")
+        }
+        require(result?.command == "gemini-4-neon-low" && tried == ["gemini-4-hydrogen-low", "gemini-4-neon-low"], "A rejected Antigravity model moves on to the next")
+
+        tried = []
+        do {
+            _ = try await WarmupRunner.runAntigravityWarmup(models: ["gemini-4-hydrogen-low", "gemini-4-neon-low"]) { model in
+                tried.append(model)
+                throw WarmupError.appNotRunning("Antigravity")
+            }
+            require(false, "An Antigravity warm-up with the app closed must fail")
+        } catch WarmupError.appNotRunning {
+            require(tried == ["gemini-4-hydrogen-low"], "Only a model rejection tries the next Antigravity model")
+        } catch {
+            require(false, "Unexpected Antigravity warm-up error \(error)")
+        }
+    }
+
     private static func require(_ condition: Bool, _ message: String) {
         guard condition else {
             fatalError(message)
@@ -1541,7 +1739,7 @@ access_token=private-value
         for (raw, id) in expectations {
             require(catalog.model(for: raw)?.id == id, "Claude catalog should resolve \(raw) to \(id ?? "nil")")
         }
-        for tool in ToolID.allCases {
+        for tool in ModelCatalogStore.catalogTools {
             let repo = repoCatalog(tool)
             require(
                 repo.warmup.models.first == tool.defaultWarmupModel
@@ -1568,7 +1766,7 @@ access_token=private-value
                 object["models"] = models
             })
         ]
-        for tool in ToolID.allCases {
+        for tool in ModelCatalogStore.catalogTools {
             for (label, transform) in rejected {
                 require(
                     (try? ModelCatalog.decode(catalogData(tool, transform))) == nil,
@@ -1707,7 +1905,7 @@ access_token=private-value
             WarmupResult(date: Date(), command: tool.warmupCommand(model: model), output: "Hello!")
         }
 
-        for tool in ToolID.allCases {
+        for tool in ModelCatalogStore.catalogTools {
             let fallback = tool.defaultWarmupModel
             // A retired first model moves on to the next and is remembered.
             let store = isolatedCatalogStore(tool, catalog(tool, revision: 2, warmupModels: ["retired-model", fallback]))

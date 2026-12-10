@@ -1,19 +1,19 @@
 # QuotaWarmer
 
-QuotaWarmer is a compact macOS menu bar app that manages your Claude Code and Codex CLI capacity — it keeps your own rolling quota windows in view and, when you ask it to, ready to use the moment they reset.
+QuotaWarmer is a compact macOS menu bar app that manages your Claude Code, Codex CLI, and Google Antigravity capacity — it keeps your own rolling quota windows in view and, when you ask it to, ready to use the moment they reset.
 
-By default it only **monitors**: it watches live quota snapshots and shows each provider's window directly in the menu bar. Switch a tool to **Auto-warm** and it will also send a single minimal warm-up command through your own logged-in CLI the instant a fresh 5-hour window opens — then verify the window actually started.
+By default it only **monitors**: it watches live quota snapshots and shows each provider's window directly in the menu bar. Switch a tool to **Auto-warm** and it will also send a single minimal warm-up command through your own logged-in CLI or local Antigravity server the instant a fresh 5-hour window opens — then verify the window actually started.
 
 <p align="center">
-  <img src="docs/images/quota-warmer-menu-dark.png" alt="QuotaWarmer menu bar popover showing Claude and Codex session and weekly quota bars" width="360">
+  <img src="docs/images/quota-warmer-menu-dark.png" alt="QuotaWarmer menu bar popover showing Claude, Antigravity, and Codex session and weekly quota bars" width="360">
 </p>
 
 ## Highlights
 
 ### Quota at a glance
 
-- **Menu bar status**: each pinned provider shows its glyph, a mode/health dot, the 5-hour countdown and its quota percentage — Claude and Codex side by side, each pinnable independently.
-- **Session and weekly windows**: both windows per provider, with reset countdowns.
+- **Menu bar status**: each pinned provider shows its glyph, a mode/health dot, the 5-hour countdown and its quota percentage — Claude, Antigravity, and Codex side by side, each pinnable and reorderable independently.
+- **Session and weekly windows**: both windows per provider, with reset countdowns (including per-model-group breakdowns for Antigravity, e.g. Gemini Models and Claude & GPT models).
 - **Pace bars**: a knob on every bar marks how much of the window's *time* is left. When quota runs faster than time, the row says how far behind you are and when the quota will run out (`13% short · Runs out in 2h 0m`).
 - **Left or used**: a per-provider **↓% / ↑%** toggle switches between quota *left* (bar drains from 100%) and quota *used* (bar fills from 0%, like claude.ai's Usage page). The menu bar percentage follows the same choice.
 - **Colorful quota bars**: bars turn **blue → orange at 50% used → red at 80% used**, in Claude-style colors. Prefer the classic look? Turn off *Colorful Quota Bars* in Settings for single-color bars.
@@ -48,16 +48,21 @@ QuotaWarmer uses capacity you already pay for, through the official CLI you're a
 
 ## How It Works
 
-Claude Code and Codex CLI use rolling quota windows. If a window starts only when you remember to open the CLI, part of the available time can be wasted.
+Claude Code, Codex CLI, and Google Antigravity use rolling quota windows. If a window starts only when you remember to open the tool, part of the available time can be wasted.
 
 QuotaWarmer keeps the app running in the menu bar and periodically checks quota state for monitored providers. For a tool set to Auto-warm, when a fresh reset is detected it runs a minimal warm-up command from an isolated temporary working directory:
 
 ```bash
 claude --model haiku --effort low --settings '{"alwaysThinkingEnabled":false}' --safe-mode --strict-mcp-config --system-prompt 'Reply with one word.' --no-session-persistence --max-turns 1 --tools '' -p 'hi'
 codex exec --model gpt-5.6-luna -c model_reasoning_effort="low" --skip-git-repo-check --ephemeral --ignore-user-config --ignore-rules 'hi'
+antigravity --model gemini-4-hydrogen-low --disable-slash-commands --output-format json -p hi
 ```
 
-Both commands pin a bounded low-cost model and do not fall back to the user's default model. The Claude run skips your `CLAUDE.md`, MCP servers, skills and thinking, so a warm-up costs roughly 400 tokens. Codex ignores user configuration for this isolated run while continuing to use the existing Codex authentication. The warm-up model lists live in `Sources/QuotaWarmer/Resources/*-models.json`; if a CLI rejects a model, the next one in the list is tried.
+All commands pin a bounded low-cost model and do not fall back to the user's default model. The Claude run skips your `CLAUDE.md`, MCP servers, skills and thinking, so a warm-up costs roughly 400 tokens. Codex ignores user configuration for this isolated run while continuing to use the existing Codex authentication.
+
+**Google Antigravity** is optional and appears automatically when Antigravity is installed. When the Antigravity desktop app is open, QuotaWarmer reads quota and runs warm-ups over its local loopback Connect API (`~/.gemini/antigravity/daemon/hub_<port>.json`) and deletes the temporary conversation immediately after completion. When the desktop app is closed, QuotaWarmer automatically falls back to the Antigravity CLI (`agy` / `antigravity usage --json` for quota checks, and print-mode `-p hi` followed by `conversations clean -y <id>` for warm-ups) using your existing macOS Keychain session.
+
+The warm-up model lists live in `Sources/QuotaWarmer/Resources/*-models.json` (and `ToolID.antigravityWarmupModels` for Antigravity); if a provider rejects a model, the next one in the list is tried.
 
 **Morning pre-warm** uses a daily `pmset repeat wakeorpoweron` schedule, so changing it asks for your administrator password once. Waking is best-effort on battery with the lid closed.
 
@@ -80,6 +85,7 @@ Token costs shown in the popover are estimates using public API-equivalent rates
 | Xcode | 16+ for local builds |
 | Claude Code | Installed and available on your shell `PATH` |
 | Codex CLI | Installed and available on your shell `PATH` |
+| Google Antigravity *(optional)* | `Antigravity.app` and/or Antigravity CLI (`agy` / `antigravity`) |
 
 QuotaWarmer shows setup guidance on first launch if a required CLI is missing.
 
@@ -173,7 +179,7 @@ links can never send a warm-up or change a mode or setting; unknown actions and 
 
 ```text
 quotawarmer://open[?tab=main|history|settings]
-quotawarmer://refresh[?provider=claude|codex|<account key>]
+quotawarmer://refresh[?provider=claude|codex|antigravity|<account key>]
 ```
 
 `refresh` only polls monitored accounts, respects the rate-limit backoff, and is limited to once

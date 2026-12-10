@@ -123,6 +123,9 @@ final class ToolState: ObservableObject {
             UserDefaults.standard.set(migrated.rawValue, forKey: key)
             return migrated
         }
+        // An optional app that isn't installed starts off and stays unsaved, so
+        // installing it later still gets the monitor-only default.
+        if tool.kind.isOptional, !AntigravityLocalServer.isInstalled { return .off }
         UserDefaults.standard.set(ToolMode.monitor.rawValue, forKey: key)
         return .monitor
     }

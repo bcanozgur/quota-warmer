@@ -12,6 +12,10 @@ final class CredentialStore {
         case .claude:
             return try claudeCredential(for: provider, allowsUserInteraction: allowsUserInteraction)
         case .codex: return try codexCredential(for: provider)
+        case .antigravity:
+            // Antigravity is read through its running app (CSRF token in the
+            // local discovery file), never through a stored OAuth credential.
+            throw CredentialError.missing("Antigravity")
         }
     }
 
@@ -120,6 +124,8 @@ final class CredentialStore {
             var sources = codexAuthFileURLs(for: provider).map(displayPath)
             if provider.isDefault { sources.append("Keychain Codex Auth") }
             return sources.joined(separator: ", ")
+        case .antigravity:
+            return displayPath(AntigravityLocalServer.daemonDirectory)
         }
     }
 
