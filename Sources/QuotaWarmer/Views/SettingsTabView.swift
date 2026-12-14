@@ -58,6 +58,14 @@ struct SettingsTabView: View {
 
                     Divider().background(DS.C.border).padding(.leading, 36)
 
+                    row(icon: "pause.circle", title: "Pause Automatic Warm-ups",
+                        subtitle: "Quotas keep updating; nothing warms up") {
+                        Toggle(isOn: $appState.globalPassive) { Text("Pause Automatic Warm-ups") }.labelsHidden()
+                            .toggleStyle(.switch).scaleEffect(0.75).tint(DS.C.green)
+                    }
+
+                    Divider().background(DS.C.border).padding(.leading, 36)
+
                     row(icon: "arrow.clockwise", title: "Manual Refresh",
                         subtitle: "Monitored tools only") {
                         Button(action: { appState.refreshAllActivity() }) {

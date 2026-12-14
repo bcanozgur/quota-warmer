@@ -1473,22 +1473,6 @@
         }
       }
     },
-    "Active": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Active"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Etkin"
-          }
-        }
-      }
-    },
     "Add": {
       "localizations": {
         "en": {
@@ -1885,6 +1869,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Otomatik ısıtma — pencereleri kazan"
+          }
+        }
+      }
+    },
+    "Automatic warm-ups are paused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic warm-ups are paused"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otomatik ısıtmalar duraklatıldı"
           }
         }
       }
@@ -3633,6 +3633,22 @@
         }
       }
     },
+    "Keep Awake": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Awake"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uyanık Tut"
+          }
+        }
+      }
+    },
     "Keep Awake is off: the Mac sleeps and locks as usual. Click to keep it awake, lid closed too.": {
       "localizations": {
         "en": {
@@ -5105,34 +5121,18 @@
         }
       }
     },
-    "Pause all automatic warmups": {
+    "Pause Automatic Warm-ups": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pause all automatic warmups"
+            "value": "Pause Automatic Warm-ups"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tüm otomatik ısıtmaları duraklat"
-          }
-        }
-      }
-    },
-    "Paused": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Paused"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Duraklatıldı"
+            "value": "Otomatik Isıtmaları Duraklat"
           }
         }
       }
@@ -5729,6 +5729,22 @@
         }
       }
     },
+    "Quotas keep updating; nothing warms up": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quotas keep updating; nothing warms up"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kotalar güncellenmeye devam eder; ısıtma yapılmaz"
+          }
+        }
+      }
+    },
     "Rate-limit Guard": {
       "localizations": {
         "en": {
@@ -5873,18 +5889,18 @@
         }
       }
     },
-    "Refresh every account's quota now": {
+    "Refresh every account's quota now (no warm-up)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Refresh every account's quota now"
+            "value": "Refresh every account's quota now (no warm-up)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tüm hesapların kotasını şimdi yenile"
+            "value": "Tüm hesapların kotasını şimdi yenile (ısıtma yapmaz)"
           }
         }
       }
@@ -6109,6 +6125,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Uygulamak için yeniden başlat"
+          }
+        }
+      }
+    },
+    "Resume": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devam Et"
           }
         }
       }

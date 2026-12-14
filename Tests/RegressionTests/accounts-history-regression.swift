@@ -86,6 +86,7 @@ struct AccountsHistoryRegression {
             (K.launchAtLogin, "launchAtLogin"), (K.debugLevel, "debugLevel"), (K.accounts, "accounts.v1"),
             (K.providerOrder, "providerOrder"),
             (K.keepAwakeLidClosed, "keepAwakeLidClosed"), (K.lidSleepDisabledByApp, "lidSleepDisabledByApp"),
+            (K.overviewCollapsed, "overviewCollapsed"),
             (K.toolMode("claude.work"), "toolMode.claude.work"),
             (K.toolActiveLegacy("codex"), "toolActive.codex"),
             (K.menuBarVisible("codex"), "menuBarVisible.codex"),
@@ -124,6 +125,10 @@ struct AccountsHistoryRegression {
         settings.lidSleepDisabledByApp = true
         expect(defaults.bool(forKey: "lidSleepDisabledByApp"), true, "lid-sleep marker writes its key")
         settings.lidSleepDisabledByApp = false
+        expect(settings.overviewCollapsed, [], "default no collapsed overview cards")
+        settings.overviewCollapsed = ["codex", "claude.work"]
+        expect(settings.overviewCollapsed, ["codex", "claude.work"], "collapsed overview cards round-trip")
+        settings.overviewCollapsed = []
 
         defaults.set(0, forKey: "refreshInterval")
         expect(settings.refreshInterval, 300, "a stored 0 refresh interval falls back to 300")

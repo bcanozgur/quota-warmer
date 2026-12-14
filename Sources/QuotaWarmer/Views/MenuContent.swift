@@ -215,19 +215,30 @@ struct SidebarSlot<Icon: View>: View {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .stroke(isSelected ? DS.C.border : Color.clear, lineWidth: 1)
+                        .stroke(isSelected ? DS.C.borderFocus : Color.clear, lineWidth: 1)
                 )
                 .frame(width: DS.sidebarWidth, height: 36)
+                // A bar on the rail's leading edge marks the selected slot (not
+                // fill alone, which read too faintly against the sidebar).
+                .overlay(alignment: .leading) {
+                    if isSelected {
+                        Capsule()
+                            .fill(DS.C.ink)
+                            .frame(width: 3, height: 20)
+                            .accessibilityHidden(true)
+                    }
+                }
         }
         .buttonStyle(PressableButtonStyle())
         .modifier(OptionalKeyboardShortcut(key: shortcut))
         .onHover { hovering = $0 }
         .help(help)
         .accessibilityLabel(Text(help))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var highlight: Color {
-        if isSelected { return DS.C.surface }
+        if isSelected { return DS.C.surfaceHigh }
         if hovering { return DS.C.surfaceHigh }
         return .clear
     }

@@ -78,6 +78,8 @@ struct AppSettings: @unchecked Sendable {
         static let keepAwakeLidClosed = "keepAwakeLidClosed"
         /// Set while QuotaWarmer's own `pmset disablesleep 1` is in effect (`LidSleep`).
         static let lidSleepDisabledByApp = "lidSleepDisabledByApp"
+        /// `[storageKey]` of the provider cards the user collapsed on the overview.
+        static let overviewCollapsed = "overviewCollapsed"
 
         // Per provider (`suffix` is `ProviderID.rawValue` == `storageKey`)
         static func toolMode(_ suffix: String) -> String { "toolMode.\(suffix)" }
@@ -137,6 +139,13 @@ struct AppSettings: @unchecked Sendable {
     var globalPassive: Bool {
         get { defaults.object(forKey: Key.globalPassive) as? Bool ?? false }
         nonmutating set { defaults.set(newValue, forKey: Key.globalPassive) }
+    }
+
+    /// Overview cards the user collapsed; they stay collapsed across popover
+    /// opens, tab switches and relaunches until expanded again.
+    var overviewCollapsed: [String] {
+        get { defaults.stringArray(forKey: Key.overviewCollapsed) ?? [] }
+        nonmutating set { defaults.set(newValue, forKey: Key.overviewCollapsed) }
     }
 
     // MARK: Morning pre-warm

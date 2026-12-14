@@ -131,14 +131,13 @@ final class QuotaPollingCoordinator {
     /// user can see: it ignores an outstanding rate-limit backoff (which would
     /// otherwise leave the button a silent no-op for the whole retry window) and
     /// may show the Keychain approval dialog, because a click is the one moment
-    /// interaction is wanted. An opted-in auto-warm still resumes here, bounded
-    /// to once per window by the usual dedup, so approving access mid-window
-    /// claims it instead of waiting for the next tick.
+    /// interaction is wanted. It only reads quota — it never warms up, even in
+    /// Auto-warm mode; the next timer poll handles a fresh window (the warm-up
+    /// gate allows 10 minutes after a window opens, twice the default poll).
     func refreshQuotaManually(for tool: ProviderID) async {
-        let shouldAutoWarm = tool.kind == .claude && host.state(for: tool).isAutoWarmEnabled
         await refreshQuota(
             for: tool,
-            allowAutomaticWarmup: shouldAutoWarm,
+            allowAutomaticWarmup: false,
             allowsCredentialInteraction: tool.kind == .claude,
             force: true
         )

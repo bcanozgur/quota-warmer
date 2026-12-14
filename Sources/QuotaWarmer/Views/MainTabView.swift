@@ -4,9 +4,9 @@ import UniformTypeIdentifiers
 struct MainTabView: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    // Session-only display state — never persisted, so every popover open
-    // starts with both provider sections expanded (empty = nothing collapsed).
-    @State private var collapsedTools: Set<ProviderID> = []
+    // Persisted (`AppSettings.overviewCollapsed`): a card the user collapsed
+    // stays collapsed across popover opens, tab switches and relaunches.
+    @State private var collapsedTools: Set<String> = Set(AppSettings.shared.overviewCollapsed)
     /// The row whose drag handle is being dragged (reordering).
     @State private var draggingTool: ProviderID?
 
@@ -15,6 +15,7 @@ struct MainTabView: View {
         VStack(alignment: .leading, spacing: DS.Page.spacing) {
             PanelHeader(title: "QuotaWarmer") { automationControl }
             if let warning = appState.watcherStatusText { watcherWarning(warning) }
+            if appState.globalPassive { pausedBanner }
             if !outcomeTools.isEmpty { statusCard }
             providerList
         }
@@ -39,8 +40,37 @@ struct MainTabView: View {
         .help("QuotaWarmer hasn't completed a quota check recently — it may be offline or blocked.")
     }
 
-    /// Keep Awake as one header button. The icon is filled while on (not
-    /// color alone), and the tooltip and VoiceOver value spell the state out.
+    /// Auto-warm is paused globally (Settings → Checks, or Shortcuts). The
+    /// header no longer carries the pause control, so the state stays visible here.
+    private var pausedBanner: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "pause.circle.fill")
+                .font(.system(size: 11, weight: .semibold))
+            Text("Automatic warm-ups are paused")
+                .font(.system(size: 11.5, weight: .semibold))
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            Button(action: { appState.globalPassive = false }) {
+                Text("Resume")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .padding(.horizontal, 10)
+                    .frame(height: 22)
+                    .background(DS.C.surfaceHigh, in: Capsule())
+                    .overlay(Capsule().stroke(DS.C.border, lineWidth: 1))
+                    .foregroundStyle(DS.C.text)
+            }
+            .buttonStyle(PressableButtonStyle())
+            .help("Resume automatic warmups")
+        }
+        .foregroundStyle(DS.C.yellow)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .dsCard()
+    }
+
+    /// Keep Awake as a labeled pill so it reads as a mode, not a plain button.
+    /// The icon is filled and the label says On/Off (not color alone); the
+    /// tooltip and VoiceOver value spell the state out.
     private var keepAwakeButton: some View {
         let on = appState.keepAwakeEnabled || appState.lidSleepDisabled
         let help: LocalizedStringKey = !on
@@ -50,30 +80,49 @@ struct MainTabView: View {
             : (appState.lidSleepDisabled
                 ? "Keep Awake is on, lid closed too: this Mac won't sleep, even on battery. Click to turn it off."
                 : "Keep Awake is on: this Mac won't sleep or lock. Click to turn it off.")
-        return IconButton(
-            systemName: on ? "cup.and.saucer.fill" : "cup.and.saucer",
-            help: help,
-            tint: on ? DS.C.green : DS.C.textSub,
-            border: on ? DS.C.green.opacity(0.30) : DS.C.border,
-            size: 26,
-            isDisabled: appState.lidSleepBusy
-        ) { appState.setKeepAwake(!on) }
+        // Same orange as the menu-bar frame (`AppDelegate.applyKeepAwakeFrame`),
+        // so the two read as one state. Text stays in text colors for contrast.
+        let orange = Color(nsColor: .systemOrange)
+        let tint = on ? DS.C.text : DS.C.textSub
+        return Button(action: { appState.setKeepAwake(!on) }) {
+            HStack(spacing: 6) {
+                Image(systemName: on ? "cup.and.saucer.fill" : "cup.and.saucer")
+                    .font(.system(size: 12, weight: .semibold))
+                Text("Keep Awake")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+                Text(on ? "On" : "Off")
+                    .font(.system(size: 10, weight: .bold))
+                    .padding(.horizontal, 6)
+                    .frame(height: 16)
+                    .background((on ? orange : DS.C.textMuted).opacity(on ? 0.30 : 0.18), in: Capsule())
+            }
+            .foregroundStyle(tint)
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .background(on ? orange.opacity(0.14) : DS.C.surfaceHigh, in: Capsule())
+            .overlay(Capsule().stroke(on ? orange : DS.C.border, lineWidth: on ? 1.5 : 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressableButtonStyle())
+        .disabled(appState.lidSleepBusy)
+        .opacity(appState.lidSleepBusy ? 0.5 : 1)
+        .help(help)
+        .accessibilityLabel(Text("Keep Awake"))
         .accessibilityValue(Text(on ? "On" : "Off"))
     }
 
     private var automationControl: some View {
-        let paused = appState.globalPassive
-        let helpText: LocalizedStringKey = paused ? "Resume automatic warmups" : "Pause all automatic warmups"
-        let stateColor = paused ? DS.C.red : DS.C.green
-
         let fetching = appState.providers.contains { appState.state(for: $0).isFetchingQuota }
         return HStack(spacing: 7) {
             keepAwakeButton
-            // Double-arrow icon (the per-tool buttons use a single arrow) = "both".
+            // Double-arrow icon (the per-tool buttons use a single arrow) = "all".
             // While refreshing it stays the same icon, just dimmed and not clickable.
+            // Quota only: `refreshQuotaManually` never warms up.
             IconButton(
                 systemName: "arrow.triangle.2.circlepath",
-                help: "Refresh every account's quota now",
+                help: "Refresh every account's quota now (no warm-up)",
                 size: 26,
                 isDisabled: fetching,
                 shortcut: "r"
@@ -88,16 +137,6 @@ struct MainTabView: View {
             }
             .opacity(fetching ? 0.4 : 1)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: fetching)
-            StatusBadge(text: paused ? "Paused" : "Active", color: stateColor)
-                .help(helpText)
-
-            IconButton(
-                systemName: paused ? "play.fill" : "pause.fill",
-                help: helpText,
-                tint: paused ? DS.C.green : DS.C.red,
-                border: (paused ? DS.C.green : DS.C.red).opacity(0.30),
-                size: 26
-            ) { appState.globalPassive.toggle() }
         }
     }
 
@@ -119,7 +158,7 @@ struct MainTabView: View {
 
     private func providerRow(_ tool: ProviderID) -> some View {
         let state = appState.state(for: tool)
-        let collapsed = collapsedTools.contains(tool)
+        let collapsed = collapsedTools.contains(tool.storageKey)
         return VStack(alignment: .leading, spacing: collapsed ? 0 : 10) {
             // Tool name on the left, the same mode / refresh / pin controls on
             // the right (where the reference shows the plan badge).
@@ -221,11 +260,13 @@ struct MainTabView: View {
     }
 
     private func toggleCollapsed(_ tool: ProviderID) {
-        if collapsedTools.contains(tool) {
-            collapsedTools.remove(tool)
+        let key = tool.storageKey
+        if collapsedTools.contains(key) {
+            collapsedTools.remove(key)
         } else {
-            collapsedTools.insert(tool)
+            collapsedTools.insert(key)
         }
+        AppSettings.shared.overviewCollapsed = collapsedTools.sorted()
     }
 
     private func windowRow(_ state: ToolState, title: String, name: String, metric: QuotaMetric?, resetAt: Date?, windowDuration: TimeInterval, settling: Bool = false) -> some View {
