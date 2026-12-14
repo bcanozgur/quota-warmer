@@ -995,9 +995,15 @@ access_token=private-value
             appStateSource.contains("guard tool.kind != .claude || !state.isFetchingQuota else { return }"),
             "Concurrent Claude refresh triggers must collapse to a single in-flight request chain"
         )
+        // The Refresh buttons only read quota (user request 2026-12-14): a click
+        // must never spend a warm-up, even in Auto-warm mode. The timer poll
+        // claims a fresh window within the 10-minute auto-warm gate.
         require(
-            appStateSource.contains("let shouldAutoWarm = tool.kind == .claude && host.state(for: tool).isAutoWarmEnabled"),
-            "A manual Claude refresh must immediately resume an opted-in auto-warm after credential approval"
+            appStateSource.components(separatedBy: "func refreshQuotaManually")[1]
+                .components(separatedBy: "\n    }")[0]
+                .contains("allowAutomaticWarmup: false")
+                && !appStateSource.contains("let shouldAutoWarm = tool.kind == .claude"),
+            "A manual Refresh must only fetch quota and never trigger an auto-warm"
         )
         require(
             appStateSource.contains("if tool.kind == .claude { state.isFetchingQuota = false }"),
