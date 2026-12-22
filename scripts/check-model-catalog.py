@@ -9,6 +9,9 @@ here updates every user within a day, without a release. Each catalog's
   anthropic  Claude pricing page, "## Model pricing" table (every row required)
   openai     OpenAI pricing page, "### Standard pricing data" table; rows are
              required only when they match `upstream.include`
+  google     Gemini API pricing page, one section per model; reads the paid
+             "Standard" table of text models (`upstream.include`/`exclude`) at
+             the price in effect today
 
 Usage:
   scripts/check-model-catalog.py                 # report drift for all tools
@@ -24,15 +27,16 @@ can differ from per-token price).
 """
 
 import argparse
+import html
 import json
 import re
 import sys
 import urllib.request
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 RESOURCES = Path(__file__).resolve().parent.parent / "Sources/QuotaWarmer/Resources"
-TOOLS = ["claude", "codex"]
+TOOLS = ["claude", "codex", "antigravity"]
 PRICE_FIELDS = ["input", "cacheWrite5m", "cacheWrite1h", "cacheRead", "output"]
 MODEL_KEY_ORDER = ["id", "name", "aliases", "match"] + PRICE_FIELDS
 
@@ -202,7 +206,68 @@ def parse_openai_table(header, body, include):
     return rows
 
 
-PARSERS = {"anthropic": parse_anthropic, "openai": parse_openai}
+def google_prices(cell, today):
+    """The (base, long-prompt) prices of a paid-tier cell in effect `today`.
+    A cell lists amounts with qualifiers: `$0.75 through December 31, 2026.
+    $1.50 starting January 1, 2027.`, `$2.00, prompts <= 200k tokens $4.00,
+    prompts > 200k tokens`, `$1.00 / 1,000,000 tokens per hour` (storage)."""
+    base = long = None
+    for amount, note in re.findall(r"\$([0-9]+(?:\.[0-9]+)?)([^$]*)", cell):
+        if "per hour" in note:
+            continue
+        dated = re.search(r"(through|starting) ([A-Z][a-z]+ \d+, \d{4})", note)
+        if dated:
+            day = datetime.strptime(dated.group(2), "%B %d, %Y").date()
+            if (today > day) if dated.group(1) == "through" else (today < day):
+                continue
+        if re.search(r"prompts >", note):
+            long = long if long is not None else float(amount)
+        elif base is None:
+            base = float(amount)
+    return base, long
+
+
+def parse_google(markdown, upstream, today=None):
+    today = today or date.today()
+    include = re.compile(upstream.get("include") or ".*")
+    exclude = re.compile(upstream["exclude"]) if upstream.get("exclude") else None
+    rows = []
+    for section in re.split(r"(?m)^## ", markdown)[1:]:
+        named = re.search(r"\[`([^`]+)`\]\(/docs/models/", section.split("<table>")[0])
+        if not named or not include.search(named.group(1)) or (exclude and exclude.search(named.group(1))):
+            continue
+        model_id = named.group(1)
+        table = re.search(r"(?ms)^Standard\s*$(.*?)</table>", section)
+        if not table:
+            raise ValueError(f"no Standard table for {model_id}")
+        price = {}
+        for row in re.findall(r"(?s)<tr>(.*?)</tr>", table.group(1)):
+            cells = [" ".join(html.unescape(cell).split()) for cell in re.findall(r"(?s)<t[hd]>(.*?)</t[hd]>", row)]
+            for key, label in (("input", "Input price"), ("output", "Output price"), ("cached", "Context caching price")):
+                if cells and cells[0].startswith(label):
+                    price[key] = google_prices(cells[-1], today)
+        (base_input, long_input), (output, long_output) = price.get("input", (None, None)), price.get("output", (None, None))
+        cached = price.get("cached", (None, None))[0]
+        if base_input is None or output is None:
+            raise ValueError(f"missing price for {model_id}")
+        row = {"id": model_id, "name": model_id, "status": "available", "prices": {
+            "input": base_input,
+            # Writing the implicit cache costs the plain input rate.
+            "cacheWrite5m": base_input,
+            "cacheWrite1h": base_input,
+            "cacheRead": cached if cached is not None else base_input,
+            "output": output,
+        }}
+        if long_input is not None and long_output is not None:
+            row["modelLongContext"] = {"inputTokensAbove": 200000, "inputMultiplier": long_input / base_input,
+                                       "outputMultiplier": long_output / output}
+        rows.append(row)
+    if not rows:
+        raise ValueError("no text models found")
+    return rows
+
+
+PARSERS = {"anthropic": parse_anthropic, "openai": parse_openai, "google": parse_google}
 
 
 def number(value):
@@ -257,7 +322,9 @@ def compare(catalog, rows):
     declared = catalog["warmup"].get("cheapestModel")
     if candidates:
         cheapest = min(candidates, key=lambda row: (row["prices"]["input"] + row["prices"]["output"], row["prices"]["input"]))
-        if normalize(cheapest["id"]) != normalize(declared or ""):
+        current = next((row for row in candidates if normalize(row["id"]) == normalize(declared or "")), None)
+        cost = lambda row: row["prices"]["input"] + row["prices"]["output"]
+        if current is None or cost(cheapest) < cost(current):
             notes.append(
                 f"A cheaper warm-up candidate is published: **{cheapest['name']}** (`{cheapest['id']}`, "
                 f"${number(cheapest['prices']['input'])} in / ${number(cheapest['prices']['output'])} out per MTok); "
@@ -269,6 +336,11 @@ def compare(catalog, rows):
         entry = next((m for m in catalog["models"] if normalize(m["id"]) == normalize(model)), None)
         if entry and normalize(entry["id"]) in retired:
             notes.append(f"Warm-up model `{model}` is marked retired on the pricing page.")
+    for row in rows:
+        model, published = by_id.get(normalize(row["id"])), row.get("modelLongContext")
+        if model and model.get("longContext") != published:
+            notes.append(f"Long-prompt pricing for `{row['id']}` differs: catalog {model.get('longContext')}, "
+                         f"published {published}. Update the model's `longContext` by hand.")
     long_context = catalog.get("longContext")
     if long_context:
         for row in rows:
@@ -341,6 +413,12 @@ def check(tool, fix, pricing_file, catalog_path):
                 # New OpenAI families are usually matched with dated suffixes.
                 if upstream.get("format") == "openai" and catalog.get("defaultMatch") == "exact":
                     entry["match"] = "prefix"
+                # Antigravity logs add a tier suffix (gemini-4-hydrogen-tiered-high).
+                # Flash stays exact: -lite/-tts variants are priced differently.
+                if upstream.get("format") == "google" and not row["id"].endswith("flash"):
+                    entry["match"] = "prefix"
+                if row.get("modelLongContext"):
+                    entry["longContext"] = row["modelLongContext"]
                 catalog["models"].append({**entry, **row["prices"]})
             else:
                 by_id[normalize(row["id"])].update(row["prices"])

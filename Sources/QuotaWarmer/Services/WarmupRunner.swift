@@ -74,7 +74,7 @@ class WarmupRunner {
     func warmup(_ provider: ProviderID) async throws -> WarmupResult {
         let tool = provider.kind
         guard let cliName = tool.cliName else {
-            return try await Self.runAntigravityWarmup(models: ToolID.antigravityWarmupModels) { model in
+            return try await Self.runCatalogWarmup(store: .antigravity) { model in
                 try await AntigravityLocalServer.warmUp(model: model)
             }
         }
@@ -85,8 +85,7 @@ class WarmupRunner {
         let pathPrefix = cliURL.deletingLastPathComponent().path
 
         let workspaceURL = try warmupWorkspaceURL()
-        guard let store = ModelCatalogStore.shared(for: tool) else { throw WarmupError.cliNotFound(cliName) }
-        return try await Self.runCatalogWarmup(store: store) { model in
+        return try await Self.runCatalogWarmup(store: .shared(for: tool)) { model in
             try await self.runWithOptionFallback(
                 primary: envPrefix + tool.warmupCommand(model: model),
                 fallback: tool.legacyWarmupCommand(model: model).map { envPrefix + $0 },
@@ -121,24 +120,6 @@ class WarmupRunner {
                     refreshedCatalog = true
                     await store.refreshIfNeeded(early: true)
                 }
-            }
-        }
-        throw WarmupError.noValidModel(tried)
-    }
-
-    /// Antigravity's warm-up models in order; only an unknown-model rejection
-    /// moves on to the next one (no model catalog: Antigravity has no prices).
-    static func runAntigravityWarmup(
-        models: [String],
-        run: (String) async throws -> WarmupResult
-    ) async throws -> WarmupResult {
-        var tried: [String] = []
-        for model in models where ModelCatalog.isSafeWarmupModel(model) {
-            tried.append(model)
-            do {
-                return try await run(model)
-            } catch WarmupError.invalidModel(let rejected, _) {
-                DiagnosticLogger.append("warmup_model_invalid tool=antigravity model=\(rejected)")
             }
         }
         throw WarmupError.noValidModel(tried)

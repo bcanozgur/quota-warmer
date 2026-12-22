@@ -71,7 +71,10 @@ enum ToolID: String, CaseIterable, Identifiable, Codable {
 
     /// Claude: the CLI alias for the cheapest tier. Codex: measured cheapest
     /// per warm-up on a ChatGPT account (2026-09-30: ~15K prompt tokens vs
-    /// ~35K for gpt-6-luna, which is cheaper per token).
+    /// ~35K for gpt-6-luna, which is cheaper per token). Antigravity: must be a
+    /// member of the "Gemini Models" quota group, so the warm-up opens that
+    /// group's 5h window; `flash_lite` is accepted but isn't in a quota group
+    /// (measured 2026-12-07 on Antigravity 2.38.0).
     var defaultWarmupModel: String {
         switch self {
         case .claude: return "haiku"
@@ -119,7 +122,9 @@ enum ToolID: String, CaseIterable, Identifiable, Codable {
         case .codex:
             return home.appendingPathComponent(".codex/sessions")
         case .antigravity:
-            return nil
+            // Holds `antigravity/` (app) and `antigravity-cli/`; see
+            // `AntigravityUsageReader.databases`.
+            return home.appendingPathComponent(".gemini")
         }
     }
 
@@ -132,13 +137,6 @@ enum ToolID: String, CaseIterable, Identifiable, Codable {
     /// Weekly quota window length (7 days). Used by the in-app pace marker to
     /// show how much of the weekly window's *time* remains versus quota.
     var weeklyWindowDuration: TimeInterval { 7 * 24 * 3600 }
-
-    /// Antigravity warm-up models, tried in order (a rejected id moves on).
-    /// Each is a member of the "Gemini Models" quota group, so the warm-up opens
-    /// that group's 5h window; the low thinking level keeps one `hi` tiny.
-    /// Measured 2026-12-07 on Antigravity 2.38.0: `flash_lite` is accepted but
-    /// isn't in a quota group, so it would not open any window.
-    static let antigravityWarmupModels = ["gemini-4-hydrogen-low", "gemini-4-neon-low", "gemini-4-carbon-low"]
 
     /// Whether the tool runs as a CLI QuotaWarmer launches (`claude`, `codex`).
     /// Antigravity is an app reached over its local language server instead.

@@ -1,6 +1,7 @@
 import Foundation
 
-/// Scans the CLIs' local JSONL logs for token usage. Keep one instance per tool
+/// Scans the CLIs' local JSONL logs (and Antigravity's conversation databases,
+/// through `AntigravityUsageReader`) for token usage. Keep one instance per tool
 /// for the app's lifetime: it caches each file's parsed records and, because
 /// the logs are append-only, re-reads only bytes appended since the last scan.
 /// A 30-day Codex history is ~1 GB; a full re-read cost ~30 s of CPU and
@@ -106,6 +107,10 @@ final class LocalUsageProvider: @unchecked Sendable {
 
     private let claudeCatalog: ModelCatalogStore
     private let codexCatalog: ModelCatalogStore
+    private let antigravityCatalog: ModelCatalogStore
+    /// Antigravity: parsed calls per conversation database, reused while the
+    /// file and its write-ahead log are unchanged.
+    private var databaseScans: [String: (signature: AntigravityUsageReader.Signature, records: [CachedRecord])] = [:]
     /// Model ids seen in this scan that the catalog could not price.
     private var unpricedModels = Set<String>()
 
@@ -134,12 +139,14 @@ final class LocalUsageProvider: @unchecked Sendable {
         fileManager: FileManager = .default,
         calendar: Calendar? = nil,
         claudeCatalog: ModelCatalogStore = .claude,
-        codexCatalog: ModelCatalogStore = .codex
+        codexCatalog: ModelCatalogStore = .codex,
+        antigravityCatalog: ModelCatalogStore = .antigravity
     ) {
         self.fileManager = fileManager
         self.calendar = calendar ?? Self.logCalendar
         self.claudeCatalog = claudeCatalog
         self.codexCatalog = codexCatalog
+        self.antigravityCatalog = antigravityCatalog
     }
 
     func usage(for tool: ToolID, baseURL: URL? = nil, now: Date = Date()) -> TokenUsageSummary {
@@ -165,9 +172,11 @@ final class LocalUsageProvider: @unchecked Sendable {
                 buckets = self.buckets(from: records, pricing: codexCost)
                 if !unpricedModels.isEmpty { codexCatalog.reportUnpricedModels(unpricedModels) }
             case .antigravity:
-                // No local token log to read (and no per-token prices).
-                records = []
-                buckets = [:]
+                unpricedModels.removeAll()
+                entryCache.removeAll()
+                records = antigravityRecords(in: root, since: since)
+                buckets = self.buckets(from: records, pricing: antigravityCost)
+                if !unpricedModels.isEmpty { antigravityCatalog.reportUnpricedModels(unpricedModels) }
             }
         } else {
             buckets = [:]
@@ -189,7 +198,13 @@ final class LocalUsageProvider: @unchecked Sendable {
             hourly: Self.hourly(
                 records.map(\.record),
                 calendar: hourCalendar,
-                cost: tool == .claude ? claudeCost : codexCost
+                cost: { record in
+                    switch tool {
+                    case .claude: return self.claudeCost(record)
+                    case .codex: return self.codexCost(record)
+                    case .antigravity: return self.antigravityCost(record)
+                    }
+                }
             )
         )
     }
@@ -227,6 +242,47 @@ final class LocalUsageProvider: @unchecked Sendable {
         scanFiles(in: root, tool: .codex, since: since)
             .flatMap(\.allRecords)
             .filter { $0.record.date >= since }
+    }
+
+    private func antigravityRecords(in root: URL, since: Date) -> [CachedRecord] {
+        var seen = Set<String>()
+        var responseIDs = Set<String>()
+        var result: [CachedRecord] = []
+        for url in AntigravityUsageReader.databases(in: root, fileManager: fileManager) {
+            guard let signature = AntigravityUsageReader.signature(of: url, fileManager: fileManager),
+                  signature.lastModified >= since else { continue }
+            seen.insert(url.path)
+            if databaseScans[url.path]?.signature != signature,
+               let calls = AntigravityUsageReader.generations(in: url, fallbackDate: signature.lastModified) {
+                databaseScans[url.path] = (signature, calls.map(antigravityRecord))
+            }
+            for cached in databaseScans[url.path]?.records ?? [] where cached.record.date >= since {
+                // A forked conversation repeats its parent's calls.
+                if let id = cached.id, !responseIDs.insert(id).inserted { continue }
+                result.append(cached)
+            }
+        }
+        databaseScans = databaseScans.filter { seen.contains($0.key) }
+        return result
+    }
+
+    private func antigravityRecord(_ call: AntigravityUsageReader.Generation) -> CachedRecord {
+        CachedRecord(
+            id: call.responseID,
+            record: UsageRecord(
+                date: call.date,
+                model: call.model,
+                inputTokens: call.inputTokens,
+                cacheCreationFiveMinuteTokens: call.cacheWriteTokens,
+                cacheCreationOneHourTokens: 0,
+                cacheReadTokens: call.cacheReadTokens,
+                cachedInputTokens: 0,
+                outputTokens: call.outputTokens,
+                totalTokens: call.totalTokens,
+                explicitCostUSD: nil
+            ),
+            day: calendar.startOfDay(for: call.date)
+        )
     }
 
     /// Up-to-date scans of every log file touched since `since`, in enumeration
@@ -447,6 +503,42 @@ final class LocalUsageProvider: @unchecked Sendable {
         return ((Double(uncached) * rates.input * inputMultiplier)
             + (Double(cached) * rates.cacheRead * inputMultiplier)
             + (Double(record.outputTokens) * rates.output * outputMultiplier)) / 1_000_000
+    }
+
+    /// Antigravity also offers Claude and GPT models; those are priced from
+    /// their own catalogs.
+    private func antigravityCost(_ record: UsageRecord) -> Double? {
+        guard let model = record.model, !model.isEmpty else { return nil }
+        let entry: ModelCatalog.Model?
+        if let cached = entryCache[model] {
+            entry = cached
+        } else {
+            entry = [antigravityCatalog, claudeCatalog, codexCatalog].lazy
+                .compactMap { $0.catalog?.model(for: model) }
+                .first
+            entryCache[model] = .some(entry)
+        }
+        guard let entry else {
+            unpricedModels.insert(model)
+            return nil
+        }
+        let promptTokens = record.inputTokens + record.cacheCreationFiveMinuteTokens + record.cacheReadTokens
+        let longContext = entry.longContext.flatMap { promptTokens > $0.inputTokensAbove ? $0 : nil }
+        let input = longContext?.inputMultiplier ?? 1
+        return cost(
+            inputTokens: record.inputTokens,
+            cacheCreationFiveMinuteTokens: record.cacheCreationFiveMinuteTokens,
+            cacheCreationOneHourTokens: 0,
+            cacheReadTokens: record.cacheReadTokens,
+            outputTokens: record.outputTokens,
+            rates: ModelRates(
+                input: entry.input * input,
+                cacheWriteFiveMinute: entry.cacheWrite5m * input,
+                cacheWriteOneHour: entry.cacheWrite1h * input,
+                cacheRead: entry.cacheRead * input,
+                output: entry.output * (longContext?.outputMultiplier ?? 1)
+            )
+        )
     }
 
     private func cost(

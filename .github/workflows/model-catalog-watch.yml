@@ -1,7 +1,7 @@
 name: Model catalog watch
 
-# Compares Sources/QuotaWarmer/Resources/{claude,codex}-models.json with the
-# Anthropic and OpenAI pricing pages every day. On drift (new model, price
+# Compares Sources/QuotaWarmer/Resources/{claude,codex,antigravity}-models.json
+# with the Anthropic, OpenAI and Google pricing pages every day. On drift (new model, price
 # change, or a cheaper warm-up candidate) it opens one issue and keeps its body
 # current. Fixing a catalog on `main` (scripts/check-model-catalog.py --fix)
 # reaches installed apps within a day; no release is needed.

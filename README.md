@@ -18,7 +18,7 @@ By default it only **monitors**: it watches live quota snapshots and shows each 
 - **Left or used**: a per-provider **↓% / ↑%** toggle switches between quota *left* (bar drains from 100%) and quota *used* (bar fills from 0%, like claude.ai's Usage page). The menu bar percentage follows the same choice.
 - **Colorful quota bars**: bars turn **blue → orange at 50% used → red at 80% used**, in Claude-style colors. Prefer the classic look? Turn off *Colorful Quota Bars* in Settings for single-color bars.
 - **Light, dark or system theme**: a sidebar button cycles **System ◐ → Light ☀︎ → Dark ☾**. System follows macOS, including live switches.
-- **Estimated API-equivalent cost**: today, yesterday and the last 30 days per provider, from local CLI logs. The price catalog updates itself daily from this repo, and unknown models are shown as unpriced instead of `$0.00`.
+- **Estimated API-equivalent cost**: today, yesterday and the last 30 days per provider, from local CLI logs (Antigravity: its local conversation databases). The price catalog updates itself daily from this repo, and unknown models are shown as unpriced instead of `$0.00`.
 
 ### Warm-ups
 
@@ -62,7 +62,7 @@ All commands pin a bounded low-cost model and do not fall back to the user's def
 
 **Google Antigravity** is optional and appears automatically when Antigravity is installed. When the Antigravity desktop app is open, QuotaWarmer reads quota and runs warm-ups over its local loopback Connect API (`~/.gemini/antigravity/daemon/hub_<port>.json`) and deletes the temporary conversation immediately after completion. When the desktop app is closed, QuotaWarmer automatically falls back to the Antigravity CLI (`agy` / `antigravity usage --json` for quota checks, and print-mode `-p hi` followed by `conversations clean -y <id>` for warm-ups) using your existing macOS Keychain session.
 
-The warm-up model lists live in `Sources/QuotaWarmer/Resources/*-models.json` (and `ToolID.antigravityWarmupModels` for Antigravity); if a provider rejects a model, the next one in the list is tried.
+The warm-up model lists live in `Sources/QuotaWarmer/Resources/*-models.json`; if a provider rejects a model, the next one in the list is tried.
 
 **Morning pre-warm** uses a daily `pmset repeat wakeorpoweron` schedule, so changing it asks for your administrator password once. Waking is best-effort on battery with the lid closed.
 
@@ -71,11 +71,12 @@ Local activity is scanned from:
 ```text
 ~/.claude/projects/*/*.jsonl
 ~/.codex/sessions/YYYY/MM/DD/*.jsonl
+~/.gemini/antigravity*/conversations/*.db   (read-only, token counts only)
 ```
 
 These logs help the UI show context, but stale local activity does not trigger automatic warm-ups.
 
-Token costs shown in the popover are estimates using public API-equivalent rates, not actual Claude or ChatGPT subscription charges. A period containing an unknown or unpriced model is marked unavailable instead of being reported as `$0.00`.
+Token costs shown in the popover are estimates using public API-equivalent rates, not actual Claude, ChatGPT or Google subscription charges. A period containing an unknown or unpriced model is marked unavailable instead of being reported as `$0.00`.
 
 ## Requirements
 

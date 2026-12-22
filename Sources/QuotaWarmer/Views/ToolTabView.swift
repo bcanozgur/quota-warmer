@@ -26,9 +26,7 @@ struct ToolTabView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             AutoWarmStatusLine(toolState: toolState, now: now)
-            if toolState.tool.kind.isCLI {
-                tokenUsageSection
-            }
+            tokenUsageSection
             actions
         }
         .padding(.horizontal, DS.Page.side)

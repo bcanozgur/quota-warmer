@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 @testable import QuotaWarmerCore
 
 struct QuotaExtractorRegression {
@@ -8,8 +9,8 @@ struct QuotaExtractorRegression {
         DebugLevel.current = .off
         // Price every test from the repo's catalog files (the same files the app
         // bundles and fetches), never the network or a user cache.
-        for tool in ModelCatalogStore.catalogTools {
-            let store = ModelCatalogStore.shared(for: tool)!
+        for tool in ToolID.allCases {
+            let store = ModelCatalogStore.shared(for: tool)
             store.remoteRefreshEnabled = false
             require(store.adopt(repoCatalog(tool), source: "repo"), "Repo \(tool) catalog should install into the shared store")
         }
@@ -792,6 +793,8 @@ access_token=private-value
         testCurrentClaudePricing()
         testClaudeCatalogMatchingAndValidation()
         testCodexCatalogMatching()
+        testAntigravityCatalogMatching()
+        testLocalAntigravityTokenUsage()
         testCatalogRevisionsAndUnpricedModels()
         await testCatalogWarmupModelFallback()
         testAntigravityQuotaSummary()
@@ -1471,9 +1474,7 @@ access_token=private-value
         require(AntigravityLocalServer.runState(["conversation": ["state": ["runState": "RUN_STATE_RUNNING"]]]) == "RUN_STATE_RUNNING", "A wrapped conversation also parses")
         require(ToolID.antigravity.cliName == nil && !ToolID.antigravity.isCLI && ToolID.antigravity.isOptional, "Antigravity is an optional app, not a CLI")
         require(!ToolID.antigravity.supportsMultipleAccounts && ProviderID.default(.antigravity).cliEnvironment.isEmpty, "Antigravity has one account and no CLI environment")
-        require(ModelCatalogStore.shared(for: .antigravity) == nil, "Antigravity has no model catalog")
-        require(ToolID.antigravityWarmupModels.allSatisfy(ModelCatalog.isSafeWarmupModel), "Antigravity warm-up models must be safe ids")
-        require(ToolID.antigravityWarmupModels.allSatisfy { $0.hasPrefix("gemini-4-") && $0.hasSuffix("-low") }, "Antigravity warm-ups use a low-effort Gemini-group model (flash_lite opens no window)")
+        require(repoCatalog(.antigravity).warmup.models.allSatisfy { $0.hasPrefix("gemini-4-") && $0.hasSuffix("-low") }, "Antigravity warm-ups use a low-effort Gemini-group model (flash_lite opens no window)")
 
         // CLI discovery & output parsing tests.
         let tmpHome = FileManager.default.temporaryDirectory.appendingPathComponent("qw-agy-cli-\(UUID().uuidString)", isDirectory: true)
@@ -1490,7 +1491,7 @@ access_token=private-value
         try! FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: t3Bin.path)
         try! Data(#"{"releaseId":"rel123"}"#.utf8).write(to: t3ArchDir.appendingPathComponent("active.json"))
 
-        let resolvedT3 = AntigravityLocalServer.resolveCLI(homeDirectory: tmpHome, environment: ["PATH": ""])
+        let resolvedT3 = AntigravityLocalServer.resolveCLI(homeDirectory: tmpHome, environment: ["PATH": ""], systemBinDirectories: [])
         require(resolvedT3?.path == t3Bin.path, "resolveCLI should discover T3 Code's bundled antigravity binary via active.json")
 
         let fakeBinDir = tmpHome.appendingPathComponent("fake-bin", isDirectory: true)
@@ -1561,8 +1562,9 @@ access_token=private-value
     }
 
     private static func testAntigravityWarmupModelFallback() async {
+        let models = ["gemini-4-hydrogen-low", "gemini-4-neon-low"]
         var tried: [String] = []
-        let result = try? await WarmupRunner.runAntigravityWarmup(models: ["gemini-4-hydrogen-low", "gemini-4-neon-low"]) { model in
+        let result = try? await WarmupRunner.runCatalogWarmup(store: isolatedCatalogStore(.antigravity, catalog(.antigravity, revision: 2, warmupModels: models))) { model in
             tried.append(model)
             if model == "gemini-4-hydrogen-low" { throw WarmupError.invalidModel(model, "unknown model") }
             return WarmupResult(date: Date(), command: model, output: "ok")
@@ -1571,7 +1573,7 @@ access_token=private-value
 
         tried = []
         do {
-            _ = try await WarmupRunner.runAntigravityWarmup(models: ["gemini-4-hydrogen-low", "gemini-4-neon-low"]) { model in
+            _ = try await WarmupRunner.runCatalogWarmup(store: isolatedCatalogStore(.antigravity, catalog(.antigravity, revision: 2, warmupModels: models))) { model in
                 tried.append(model)
                 throw WarmupError.appNotRunning("Antigravity")
             }
@@ -1745,7 +1747,7 @@ access_token=private-value
         for (raw, id) in expectations {
             require(catalog.model(for: raw)?.id == id, "Claude catalog should resolve \(raw) to \(id ?? "nil")")
         }
-        for tool in ModelCatalogStore.catalogTools {
+        for tool in ToolID.allCases {
             let repo = repoCatalog(tool)
             require(
                 repo.warmup.models.first == tool.defaultWarmupModel
@@ -1772,7 +1774,7 @@ access_token=private-value
                 object["models"] = models
             })
         ]
-        for tool in ModelCatalogStore.catalogTools {
+        for tool in ToolID.allCases {
             for (label, transform) in rejected {
                 require(
                     (try? ModelCatalog.decode(catalogData(tool, transform))) == nil,
@@ -1780,6 +1782,106 @@ access_token=private-value
                 )
             }
         }
+    }
+
+    private static func testAntigravityCatalogMatching() {
+        let catalog = repoCatalog(.antigravity)
+        let expectations: [(String, String?)] = [
+            // Ids as Antigravity records them (measured 2026-12-22).
+            ("gemini-4-hydrogen", "gemini-4-hydrogen"),
+            ("gemini-4-hydrogen-tiered-high", "gemini-4-hydrogen"),
+            ("gemini-4-helium", "gemini-helium"),
+            ("gemini-4-neon", "gemini-4-neon"),
+            ("gemini-4-carbon-low", "gemini-4-carbon"),
+            ("gemini-3.8-flash-n", "gemini-3.8-flash"),
+            ("gemini-3.8-flash-tiered", "gemini-3.8-flash"),
+            // A cheaper or pricier sibling must not borrow the Flash price.
+            ("gemini-3.8-flash-lite", nil),
+            ("gemini-5-xenon", nil)
+        ]
+        for (raw, id) in expectations {
+            require(catalog.model(for: raw)?.id == id, "Antigravity catalog should resolve \(raw) to \(id ?? "nil")")
+        }
+        require(
+            (try? ModelCatalog.decode(catalogData(.antigravity) { object in
+                var models = object["models"] as? [[String: Any]] ?? []
+                models[0]["longContext"] = ["inputTokensAbove": 0, "inputMultiplier": 2, "outputMultiplier": 2]
+                object["models"] = models
+            })) == nil,
+            "A bad per-model long-context rule should be rejected"
+        )
+    }
+
+    /// Conversation databases like Antigravity's: one still open (its rows live
+    /// in the write-ahead log) and one closed (no `-wal` beside it).
+    private static func testLocalAntigravityTokenUsage() {
+        func varint(_ value: Int) -> [UInt8] {
+            var value = value, out: [UInt8] = []
+            while value > 127 { out.append(UInt8(value & 127) | 128); value >>= 7 }
+            return out + [UInt8(value)]
+        }
+        func field(_ number: Int, _ value: Int) -> [UInt8] { varint(number << 3) + varint(value) }
+        func field(_ number: Int, _ bytes: [UInt8]) -> [UInt8] { varint(number << 3 | 2) + varint(bytes.count) + bytes }
+        func call(step: Int, model: String, id: String, input: Int, cacheRead: Int, output: Int) -> [UInt8] {
+            let usage = field(1, 1533) + field(2, input) + field(3, output) + field(5, cacheRead) + field(7, Array(id.utf8))
+            return field(2, varint(step)) + field(1, field(4, usage) + field(19, Array(model.utf8)))
+        }
+        func execute(_ db: OpaquePointer?, _ sql: String) {
+            require(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK, "Fixture SQL failed: \(sql)")
+        }
+        func hex(_ bytes: [UInt8]) -> String { bytes.map { String(format: "%02x", $0) }.joined() }
+        func makeDatabase(_ url: URL, steps: [(Int, String)], calls: [[UInt8]]) -> OpaquePointer? {
+            createDirectory(url.deletingLastPathComponent())
+            var db: OpaquePointer?
+            require(sqlite3_open(url.path, &db) == SQLITE_OK, "Fixture database should open")
+            execute(db, "PRAGMA journal_mode=WAL")
+            execute(db, "CREATE TABLE steps (idx integer, metadata blob, PRIMARY KEY (idx))")
+            execute(db, "CREATE TABLE gen_metadata (idx integer, data blob, size integer, PRIMARY KEY (idx))")
+            for (index, date) in steps {
+                let created = field(1, field(1, Int(isoDate(date).timeIntervalSince1970)))
+                execute(db, "INSERT INTO steps VALUES (\(index), X'\(hex(created))')")
+            }
+            for (index, data) in calls.enumerated() {
+                execute(db, "INSERT INTO gen_metadata VALUES (\(index), X'\(hex(data))', \(data.count))")
+            }
+            return db
+        }
+
+        let root = temporaryDirectory("antigravity-local-usage")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let shared = call(step: 1, model: "gemini-4-hydrogen-tiered-high", id: "a", input: 1000, cacheRead: 2000, output: 100)
+        let appURL = root.appendingPathComponent("antigravity/conversations/open.db")
+        let open = makeDatabase(appURL, steps: [(1, "2026-12-22T10:00:00Z"), (3, "2026-12-21T10:00:00Z")], calls: [
+            shared,
+            call(step: 3, model: "gemini-3.1-pro-preview", id: "b", input: 100_000, cacheRead: 200_000, output: 1000)
+        ])
+        defer { sqlite3_close(open) }
+        let closed = makeDatabase(
+            root.appendingPathComponent("antigravity-cli/conversations/closed.db"),
+            steps: [(1, "2026-12-22T10:00:00Z"), (2, "2026-12-22T11:00:00Z")],
+            calls: [
+                shared,
+                call(step: 2, model: "claude-sonnet-5-5", id: "c", input: 1_000_000, cacheRead: 0, output: 0)
+            ]
+        )
+        sqlite3_close(closed)
+        require(FileManager.default.fileExists(atPath: appURL.path + "-wal"), "The open fixture should keep its rows in the WAL")
+
+        let provider = LocalUsageProvider(calendar: utcCalendar)
+        let now = isoDate("2026-12-22T12:00:00Z")
+        let summary = provider.usage(for: .antigravity, baseURL: root, now: now)
+        require(summary.today.totalTokens == 1_003_100, "Antigravity usage should read app and CLI databases and count a forked call once")
+        let sonnet = repoCatalog(.claude).model(for: "claude-sonnet-5-5")!.input
+        requireClose(summary.today.costUSD, 0.0024 + sonnet, "Antigravity should price Gemini input/cache/output, and Claude models from Claude's catalog")
+        requireClose(summary.yesterday.costUSD, 0.498, "Gemini 3.1 Pro prompts over 200K should use the long-prompt rates")
+        require(summary.hourly.count == 3, "Antigravity calls should reach the hourly History buckets")
+
+        // New rows in the WAL are picked up; an unknown model stays unpriced.
+        let unknown = call(step: 1, model: "gemini-5-xenon", id: "d", input: 50, cacheRead: 0, output: 50)
+        execute(open, "INSERT INTO gen_metadata VALUES (2, X'\(hex(unknown))', \(unknown.count))")
+        let updated = provider.usage(for: .antigravity, baseURL: root, now: now)
+        require(updated.today.totalTokens == 1_003_200, "An appended Antigravity call should be read on the next scan")
+        require(updated.today.costUSD == nil && updated.today.partialCostUSD != nil, "An unknown Antigravity model leaves only a partial cost")
     }
 
     private static func testCodexCatalogMatching() {
@@ -1911,7 +2013,7 @@ access_token=private-value
             WarmupResult(date: Date(), command: tool.warmupCommand(model: model), output: "Hello!")
         }
 
-        for tool in ModelCatalogStore.catalogTools {
+        for tool in ToolID.allCases {
             let fallback = tool.defaultWarmupModel
             // A retired first model moves on to the next and is remembered.
             let store = isolatedCatalogStore(tool, catalog(tool, revision: 2, warmupModels: ["retired-model", fallback]))

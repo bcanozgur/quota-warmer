@@ -178,6 +178,7 @@ enum AntigravityLocalServer {
     static func resolveCLI(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         environment: [String: String] = ProcessInfo.processInfo.environment,
+        systemBinDirectories: [String] = ["/opt/homebrew/bin", "/usr/local/bin"],
         fileManager: FileManager = .default
     ) -> URL? {
         var searchDirs: [URL] = []
@@ -186,9 +187,8 @@ enum AntigravityLocalServer {
                 searchDirs.append(URL(fileURLWithPath: String(entry), isDirectory: true))
             }
         }
+        searchDirs.append(contentsOf: systemBinDirectories.map { URL(fileURLWithPath: $0, isDirectory: true) })
         searchDirs.append(contentsOf: [
-            URL(fileURLWithPath: "/opt/homebrew/bin", isDirectory: true),
-            URL(fileURLWithPath: "/usr/local/bin", isDirectory: true),
             homeDirectory.appendingPathComponent(".local/bin", isDirectory: true),
             homeDirectory.appendingPathComponent(".antigravity/bin", isDirectory: true),
             homeDirectory.appendingPathComponent(".gemini/antigravity/bin", isDirectory: true),

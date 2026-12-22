@@ -13,8 +13,8 @@ struct AccountsHistoryRegression {
     static func main() async {
         DebugLevel.current = .off
         // Price from the repo's catalog files, never the network or a user cache.
-        for tool in ModelCatalogStore.catalogTools {
-            let store = ModelCatalogStore.shared(for: tool)!
+        for tool in ToolID.allCases {
+            let store = ModelCatalogStore.shared(for: tool)
             store.remoteRefreshEnabled = false
             let path = "Sources/QuotaWarmer/Resources/\(ModelCatalogStore.resourceName(for: tool)).json"
             let catalog = try? ModelCatalog.decode(Data(contentsOf: URL(fileURLWithPath: path)))
@@ -779,7 +779,7 @@ struct AccountsHistoryRegression {
         let hour: TimeInterval = 3_600
         let claude = ProviderID.default(.claude)
         let fake = ModelCatalog.Model(id: "m", name: nil, aliases: nil, match: nil,
-                                      input: 1, cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 0, output: 5)
+                                      input: 1, cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 0, output: 5, longContext: nil)
         let price: (ToolID, String?) -> ModelCatalog.Model? = { _, model in model == "haiku" ? fake : nil }
 
         func sent(_ t: Date, _ source: WarmupSource?, model: String = "haiku") -> HistoryEvent {

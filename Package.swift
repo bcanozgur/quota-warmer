@@ -35,6 +35,7 @@ let package = Package(
                 "Models/ToolID.swift",
                 "Models/UsageHistory.swift",
                 "Services/AntigravityLocalServer.swift",
+                "Services/AntigravityUsageReader.swift",
                 "Services/CredentialStore.swift",
                 "Services/DiagnosticLogger.swift",
                 "Services/LocalUsageProvider.swift",

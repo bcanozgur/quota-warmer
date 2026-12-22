@@ -1,7 +1,7 @@
 import Foundation
 
 /// Model prices and the ordered warm-up model list for one CLI, kept as data in
-/// `Resources/<tool>-models.json` (`claude-models.json`, `codex-models.json`)
+/// `Resources/<tool>-models.json` (`claude-`, `codex-`, `antigravity-models.json`)
 /// so a new model or price change ships without an app release: the file is
 /// bundled as the offline default and the same file on `main` is fetched as
 /// the live copy (`ModelCatalogStore`). Bump `revision` on every edit —
@@ -45,13 +45,21 @@ struct ModelCatalog: Codable, Equatable {
         let cacheWrite1h: Double
         let cacheRead: Double
         let output: Double
+        /// This model's own long-prompt surcharge (Gemini 3.1 Pro).
+        let longContext: LongContext?
     }
 
-    /// Inputs above `inputTokensAbove` are billed at multiplied rates (OpenAI).
+    /// Inputs above `inputTokensAbove` are billed at multiplied rates (OpenAI:
+    /// catalog-wide; Google: per model).
     struct LongContext: Codable, Equatable {
         let inputTokensAbove: Int
         let inputMultiplier: Double
         let outputMultiplier: Double
+
+        var isValid: Bool {
+            inputTokensAbove > 0
+                && [inputMultiplier, outputMultiplier].allSatisfy { $0.isFinite && $0 >= 1 && $0 <= 10 }
+        }
     }
 
     static let supportedSchemaVersion = 1
@@ -105,6 +113,7 @@ struct ModelCatalog: Codable, Equatable {
                   model.input > 0, model.output > 0 else {
                 return "bad prices for \(model.id)"
             }
+            if let longContext = model.longContext, !longContext.isValid { return "bad longContext for \(model.id)" }
             for alias in model.aliases ?? [] where !Self.isPlainIdentifier(Self.normalize(alias)) {
                 return "bad alias \(alias)"
             }
@@ -115,12 +124,7 @@ struct ModelCatalog: Codable, Equatable {
         if let unlabeledModel, self.model(for: unlabeledModel) == nil {
             return "unlabeledModel \(unlabeledModel) does not resolve"
         }
-        if let longContext {
-            guard longContext.inputTokensAbove > 0,
-                  [longContext.inputMultiplier, longContext.outputMultiplier].allSatisfy({ $0.isFinite && $0 >= 1 && $0 <= 10 }) else {
-                return "bad longContext"
-            }
-        }
+        if let longContext, !longContext.isValid { return "bad longContext" }
         guard !warmup.models.isEmpty else { return "no warm-up models" }
         for model in warmup.models where !Self.isSafeWarmupModel(model) {
             return "unsafe warm-up model name"
@@ -219,17 +223,15 @@ struct ModelCatalog: Codable, Equatable {
 final class ModelCatalogStore: @unchecked Sendable {
     static let claude = ModelCatalogStore(tool: .claude)
     static let codex = ModelCatalogStore(tool: .codex)
+    static let antigravity = ModelCatalogStore(tool: .antigravity)
 
-    /// Tools with a model catalog (prices + warm-up models). Antigravity has
-    /// neither per-token prices nor a CLI log to price, so it has none.
-    static let catalogTools: [ToolID] = [.claude, .codex]
-    static var all: [ModelCatalogStore] { [claude, codex] }
+    static var all: [ModelCatalogStore] { ToolID.allCases.map(shared(for:)) }
 
-    static func shared(for tool: ToolID) -> ModelCatalogStore? {
+    static func shared(for tool: ToolID) -> ModelCatalogStore {
         switch tool {
         case .claude: return claude
         case .codex:  return codex
-        case .antigravity: return nil
+        case .antigravity: return antigravity
         }
     }
 
