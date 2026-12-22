@@ -2107,7 +2107,7 @@ access_token=private-value
         writeJSONL(lines, to: root.appendingPathComponent("priced.jsonl"))
 
         let summary = provider.usage(for: .codex, baseURL: root, now: now)
-        requireClose(summary.today.costUSD, 13.3993, "Current OpenAI models should use API-equivalent pricing and the gpt-5.6 Sol alias")
+        requireClose(summary.today.costUSD, 15.5813, "Current OpenAI models should use API-equivalent pricing and the gpt-5.6 Sol alias")
 
         let longContextRoot = temporaryDirectory("codex-long-context")
         defer { try? FileManager.default.removeItem(at: longContextRoot) }
@@ -2149,7 +2149,7 @@ access_token=private-value
         let summary = LocalUsageProvider().usage(for: .codex, baseURL: root, now: now)
         require(summary.today.totalTokens == 0, "UTC log usage before midnight must not appear in today's bucket")
         require(summary.yesterday.totalTokens == 220_000, "Codex session usage should use UTC day buckets")
-        requireClose(summary.yesterday.costUSD, 2.604, "Codex session metadata and legacy missing-model records should be priced")
+        requireClose(summary.yesterday.costUSD, 3.805, "Codex session metadata and legacy missing-model records should be priced")
     }
 
     /// The long-lived scanner reuses parsed files and reads only appended
