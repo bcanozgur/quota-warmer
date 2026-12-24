@@ -286,6 +286,7 @@ struct MainTabView: View {
             resetAt: effectiveReset,
             windowDuration: windowDuration,
             now: Date(),
+            measuredAt: state.quotaSnapshot?.fetchedAt,
             fallbackResetText: fallbackResetText(state, metric: metric)
         )
         return QuotaWindowRow(

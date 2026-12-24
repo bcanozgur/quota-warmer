@@ -532,6 +532,24 @@ struct QuotaDisplayRegression {
                                      windowDuration: fiveHours, now: alertNow, fallbackResetText: "")
         expect(pace.runsOutText, "Runs out in 1h 0m", "bar text matches the alert projection")
         close(pace.runsOutIn, 3600, "QuotaPace exposes the run-out seconds")
+        // Between polls the run-out counts down; it must never grow on its own.
+        func weeklyPace(left: Double, elapsed: TimeInterval, age: TimeInterval) -> QuotaPace.Result {
+            QuotaPace.compute(quotaLeft: left, resetAt: alertNow.addingTimeInterval(oneWeek - elapsed - age),
+                              windowDuration: oneWeek, now: alertNow,
+                              measuredAt: alertNow.addingTimeInterval(-age), fallbackResetText: "")
+        }
+        let day: TimeInterval = 86_400
+        close(weeklyPace(left: 0.5, elapsed: day, age: 0).runsOutIn, day, "projection at the reading")
+        close(weeklyPace(left: 0.5, elapsed: day, age: 3).runsOutIn, day - 3, "3s later: 3s less")
+        close(weeklyPace(left: 0.5, elapsed: day, age: 300).runsOutIn, day - 300, "5 min later: 5 min less")
+        check(weeklyPace(left: 0.5, elapsed: day, age: day + 60).runsOutText == nil, "outdated projection is hidden")
+        expect(weeklyPace(left: 0, elapsed: day, age: 60).runsOutText, "Runs out in 0s", "empty quota stays at 0")
+        // 30 min into the week at 96% left (seen as "12h 2m", then "12h 3m" 3s later).
+        let early = weeklyPace(left: 0.96, elapsed: 1800, age: 5)
+        check(early.runsOutText == nil && early.runsOutIn == nil, "no run-out in the window's first 5%")
+        expect(early.shortPercent, 4, "early window still shows the deficit")
+        check(weeklyPace(left: 0.8, elapsed: oneWeek * 0.05 - 60, age: 0).runsOutText == nil, "just under 5%: hidden")
+        check(weeklyPace(left: 0.8, elapsed: oneWeek * 0.05 + 60, age: 0).runsOutText != nil, "just past 5%: shown")
         // A reset further out than the window is long belongs to another bucket.
         let tooFar = QuotaPace.compute(quotaLeft: 0.96, resetAt: alertNow.addingTimeInterval(6 * 3600 + 13 * 60),
                                        windowDuration: fiveHours, now: alertNow, fallbackResetText: "fallback")

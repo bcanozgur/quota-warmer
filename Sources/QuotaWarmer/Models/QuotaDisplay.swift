@@ -202,12 +202,20 @@ enum QuotaPace {
     }
 
     static let resetLeadTolerance: TimeInterval = 10 * 60
+    /// Share of the window that must have passed before a run-out is projected.
+    /// Earlier than this (15 min of 5h, ~8h of a week) providers' whole-percent
+    /// steps swing the projection by hours.
+    static let minElapsedFraction = 0.05
 
+    /// `measuredAt` is when `quotaLeft` was read (nil = now). The burn rate is
+    /// taken at that moment and the projection counts down from it; using `now`
+    /// would treat the time since the last poll as idle and make it count *up*.
     static func compute(
         quotaLeft: Double,
         resetAt: Date?,
         windowDuration: TimeInterval,
         now: Date,
+        measuredAt: Date? = nil,
         fallbackResetText: String
     ) -> Result {
         // No reset, or one that has already passed (an expired window whose
@@ -233,12 +241,15 @@ enum QuotaPace {
                           shortPercent: nil, runsOutText: nil)
         }
         let shortPercent = Int(round((timeLeftFraction - quotaLeft) * 100))
-        let elapsed = windowDuration - timeRemaining
+        let readingAge = max(0, now.timeIntervalSince(measuredAt ?? now))
+        let elapsed = windowDuration - timeRemaining - readingAge
         let quotaUsed = max(0, 1 - quotaLeft)
         var runsOutText: String?
         var runsOutIn: TimeInterval?
-        if elapsed > 0, quotaUsed > 0 {
-            let secondsToRunout = quotaLeft / (quotaUsed / elapsed)
+        if elapsed > 0, elapsed >= windowDuration * minElapsedFraction, quotaUsed > 0 {
+            // An empty quota stays at 0; a projection that has already passed with
+            // quota left is outdated (negative) and is not shown.
+            let secondsToRunout = quotaLeft > 0 ? quotaLeft / (quotaUsed / elapsed) - readingAge : 0
             if secondsToRunout.isFinite, secondsToRunout >= 0, secondsToRunout < timeRemaining {
                 runsOutText = String(localized: "Runs out in \(quotaDurationText(Int(secondsToRunout)))")
                 runsOutIn = secondsToRunout

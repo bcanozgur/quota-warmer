@@ -196,6 +196,7 @@ struct ToolTabView: View {
             resetAt: resetAt,
             windowDuration: windowDuration,
             now: now,
+            measuredAt: toolState.quotaSnapshot?.fetchedAt,
             fallbackResetText: fallbackResetText(metric: metric)
         )
         return QuotaWindowRow(
