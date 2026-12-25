@@ -19,7 +19,7 @@ targets:
         CFBundleDisplayName: QuotaWarmer
         CFBundleName: QuotaWarmer
         CFBundleIdentifier: com.quotawarmer.app
-        CFBundleShortVersionString: "1.7.1"
+        CFBundleShortVersionString: "1.7.2"
         CFBundleVersion: "1"
         CFBundleLocalizations:
           - en
