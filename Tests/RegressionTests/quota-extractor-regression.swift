@@ -799,6 +799,7 @@ access_token=private-value
         await testCatalogWarmupModelFallback()
         testAntigravityQuotaSummary()
         testAntigravityDiscoveryAndRunState()
+        await testAntigravityQuotaForceRefresh()
         await testAntigravityWarmupModelFallback()
         testLocalCodexTokenUsage()
         testCurrentCodexPricingAndUnknownModels()
@@ -1558,6 +1559,42 @@ access_token=private-value
             // expected
         } catch {
             require(false, "Expected WarmupError.authenticationRequired, got \(error)")
+        }
+    }
+
+    private static func testAntigravityQuotaForceRefresh() async {
+        let endpoint = AntigravityEndpoint(pid: 42, httpPort: 55317, csrfToken: "token", version: "2.43.1")
+        var bodies: [[String: Any]] = []
+        let fresh = try? await AntigravityLocalServer.fetchQuotaSummary(from: endpoint) { _, path, body in
+            require(path == AntigravityLocalServer.quotaPath, "Antigravity quota request should target RetrieveUserQuotaSummary")
+            bodies.append(body)
+            return ["response": ["groups": []]]
+        }
+        require(fresh != nil && bodies.count == 1, "Antigravity quota fetch should succeed in one call")
+        require((bodies.first?["forceRefresh"] as? Bool) == true, "Antigravity quota fetch must send forceRefresh=true to bypass stale language-server cache")
+
+        var fallbackBodies: [[String: Any]] = []
+        let fallback = try? await AntigravityLocalServer.fetchQuotaSummary(from: endpoint) { _, _, body in
+            fallbackBodies.append(body)
+            if fallbackBodies.count == 1 {
+                throw AntigravityLocalServer.AntigravityRequestError(code: "invalid_argument", message: "unknown field forceRefresh")
+            }
+            return ["response": ["groups": []]]
+        }
+        require(fallback != nil && fallbackBodies.count == 2, "Antigravity quota fetch should fall back to empty body on invalid_argument")
+        require(fallbackBodies[1].isEmpty, "Fallback quota request body should be empty")
+
+        var errorAttempts = 0
+        do {
+            _ = try await AntigravityLocalServer.fetchQuotaSummary(from: endpoint) { _, _, _ in
+                errorAttempts += 1
+                throw QuotaProviderError.appNotRunning(AntigravityLocalServer.notRunningMessage)
+            }
+            require(false, "appNotRunning must propagate without retrying")
+        } catch QuotaProviderError.appNotRunning {
+            require(errorAttempts == 1, "Non-invalid_argument errors must not retry with empty body")
+        } catch {
+            require(false, "Unexpected error \(error)")
         }
     }
 

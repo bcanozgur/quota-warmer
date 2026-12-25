@@ -256,10 +256,27 @@ enum AntigravityLocalServer {
 
     // MARK: - Quota
 
+    /// Request body for `RetrieveUserQuotaSummary`. Without `forceRefresh: true`,
+    /// Antigravity's local language server serves its in-memory cached summary,
+    /// which can remain stale for hours while quota is being consumed.
+    static let quotaRequestBody: [String: Any] = ["forceRefresh": true]
+
+    static func fetchQuotaSummary(
+        from endpoint: AntigravityEndpoint,
+        call: (AntigravityEndpoint, String, [String: Any]) async throws -> [String: Any] = AntigravityLocalServer.call
+    ) async throws -> [String: Any] {
+        do {
+            return try await call(endpoint, quotaPath, quotaRequestBody)
+        } catch let error as AntigravityRequestError where error.code == "invalid_argument" {
+            // Older language servers that don't recognize `forceRefresh`.
+            return try await call(endpoint, quotaPath, [:])
+        }
+    }
+
     static func fetchQuotaSummary() async throws -> [String: Any] {
         if let endpoint = discover() {
             do {
-                return try await call(endpoint, path: quotaPath, body: [:])
+                return try await fetchQuotaSummary(from: endpoint)
             } catch QuotaProviderError.appNotRunning {
                 // Stale discovery file or app just closed; try CLI fallback below.
             } catch let error as AntigravityRequestError {
