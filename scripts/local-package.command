@@ -65,6 +65,11 @@ else
   echo "         The Keychain prompt will keep reappearing after each rebuild."
 fi
 
+# Refresh bundle mtime and LaunchServices registration so Finder, Spotlight,
+# and launchers (e.g. Raycast) drop stale cached icons after asset updates.
+touch "$APP_DEST"
+/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister -f "$APP_DEST" >/dev/null 2>&1 || true
+
 echo "Opening QuotaWarmer..."
 open "$APP_DEST"
 
